@@ -1,0 +1,17 @@
+package com.example.powerdriver.domain.repository
+
+import com.example.powerdriver.domain.model.AdapterInfo
+import com.example.powerdriver.domain.model.ConnectionState
+import com.example.powerdriver.domain.model.SensorReading
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+
+interface ObdRepository {
+    val connectionState: StateFlow<ConnectionState>
+    fun observeRpm(): Flow<SensorReading>
+    fun observeSpeed(): Flow<SensorReading>
+    fun observeCoolantTemp(): Flow<SensorReading>
+    suspend fun connect(macAddress: String): Result<Unit>
+    fun disconnect()
+    fun getPairedAdapters(): List<AdapterInfo>
+}

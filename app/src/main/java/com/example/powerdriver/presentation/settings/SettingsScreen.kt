@@ -1,0 +1,198 @@
+package com.example.powerdriver.presentation.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.powerdriver.domain.model.AdapterInfo
+import com.example.powerdriver.ui.theme.AccentBlue
+import com.example.powerdriver.ui.theme.DarkBackground
+import com.example.powerdriver.ui.theme.DarkSurface
+import com.example.powerdriver.ui.theme.PowerDriverTheme
+import com.example.powerdriver.ui.theme.TextSecondary
+
+@Composable
+fun SettingsScreen(
+    onNavigateBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    SettingsContent(
+        uiState = uiState,
+        onNavigateBack = onNavigateBack,
+        onAdapterSelected = viewModel::onAdapterSelected,
+        onPollIntervalChanged = viewModel::onPollIntervalChanged,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsContent(
+    uiState: SettingsUiState,
+    onNavigateBack: () -> Unit,
+    onAdapterSelected: (String) -> Unit,
+    onPollIntervalChanged: (Long) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground),
+    ) {
+        TopAppBar(
+            title = { Text("Settings") },
+            navigationIcon = {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                    )
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = DarkBackground,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+            ),
+        )
+
+        LazyColumn(
+            modifier = Modifier.padding(horizontal = 16.dp),
+        ) {
+            // Adapter section
+            item {
+                Text(
+                    text = "BLUETOOTH ADAPTER",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AccentBlue,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+
+            if (uiState.pairedAdapters.isEmpty()) {
+                item {
+                    Text(
+                        text = "No paired Bluetooth devices found. Pair your ELM327 adapter in Android Bluetooth settings first.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            }
+
+            items(uiState.pairedAdapters) { adapter ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(DarkSurface)
+                        .clickable { onAdapterSelected(adapter.macAddress) }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = adapter.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = adapter.macAddress,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                        )
+                    }
+                    RadioButton(
+                        selected = adapter.macAddress == uiState.selectedAdapterAddress,
+                        onClick = { onAdapterSelected(adapter.macAddress) },
+                        colors = RadioButtonDefaults.colors(selectedColor = AccentBlue),
+                    )
+                }
+            }
+
+            // Poll interval section
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    text = "POLL INTERVAL",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AccentBlue,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+                Text(
+                    text = "${uiState.pollIntervalMs}ms (${1000 / uiState.pollIntervalMs} Hz)",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                Slider(
+                    value = uiState.pollIntervalMs.toFloat(),
+                    onValueChange = { onPollIntervalChanged(it.toLong()) },
+                    valueRange = 100f..1000f,
+                    steps = 8,
+                    colors = SliderDefaults.colors(
+                        thumbColor = AccentBlue,
+                        activeTrackColor = AccentBlue,
+                    ),
+                )
+                Row {
+                    Text("100ms (10Hz)", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text("1000ms (1Hz)", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 400, heightDp = 800)
+@Composable
+private fun SettingsPreview() {
+    PowerDriverTheme {
+        SettingsContent(
+            uiState = SettingsUiState(
+                pairedAdapters = listOf(
+                    AdapterInfo("OBDII", "00:11:22:33:44:55"),
+                    AdapterInfo("ELM327 v1.5", "AA:BB:CC:DD:EE:FF"),
+                ),
+                selectedAdapterAddress = "00:11:22:33:44:55",
+                pollIntervalMs = 250L,
+            ),
+            onNavigateBack = {},
+            onAdapterSelected = {},
+            onPollIntervalChanged = {},
+        )
+    }
+}
