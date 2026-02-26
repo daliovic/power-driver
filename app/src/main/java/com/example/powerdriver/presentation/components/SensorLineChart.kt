@@ -58,6 +58,8 @@ fun SensorLineChart(
         )
     } else System.currentTimeMillis()
     val windowStart = now - timeWindow.durationMs
+    // Pre-scale speed data to RPM range outside draw lambda
+    val scaledSpeedData = speedData.map { ChartPoint(it.timestampMs, it.value * 35f) }
 
     Column(modifier = modifier) {
         Box(
@@ -121,8 +123,7 @@ fun SensorLineChart(
                     dashed = false,
                 )
 
-                // Draw Speed line (orange, dashed) — scale speed to RPM range for overlay
-                val scaledSpeedData = speedData.map { ChartPoint(it.timestampMs, it.value * 35f) }
+                // Draw Speed line (orange, dashed) — pre-scaled to RPM range
                 drawSensorLine(
                     data = scaledSpeedData,
                     windowStart = windowStart,
@@ -192,6 +193,8 @@ fun SensorLineChart(
     }
 }
 
+private const val MAX_DRAW_POINTS = 150
+
 private fun DrawScope.drawSensorLine(
     data: List<ChartPoint>,
     windowStart: Long,
@@ -206,22 +209,39 @@ private fun DrawScope.drawSensorLine(
     if (data.size < 2) return
     val windowDuration = (windowEnd - windowStart).toFloat().coerceAtLeast(1f)
 
-    val points = data.map { pt ->
-        val x = ((pt.timestampMs - windowStart).toFloat() / windowDuration) * chartWidth
-        val y = chartHeight - (pt.value / maxY) * chartHeight
-        Offset(x.coerceIn(0f, chartWidth), y.coerceIn(0f, chartHeight))
+    // Downsample if we have more points than pixels warrant
+    val sampled = if (data.size > MAX_DRAW_POINTS) {
+        val step = data.size.toFloat() / MAX_DRAW_POINTS
+        List(MAX_DRAW_POINTS) { i -> data[(i * step).toInt().coerceAtMost(data.lastIndex)] }
+    } else data
+
+    // Map to screen coordinates in one pass, building both paths
+    val fillPath = Path()
+    val linePath = Path()
+    var first = true
+
+    for (pt in sampled) {
+        val x = (((pt.timestampMs - windowStart).toFloat() / windowDuration) * chartWidth)
+            .coerceIn(0f, chartWidth)
+        val y = ((1f - pt.value / maxY) * chartHeight).coerceIn(0f, chartHeight)
+        if (first) {
+            fillPath.moveTo(x, chartHeight)
+            fillPath.lineTo(x, y)
+            linePath.moveTo(x, y)
+            first = false
+        } else {
+            fillPath.lineTo(x, y)
+            linePath.lineTo(x, y)
+        }
     }
 
-    // Fill path
-    val fillPath = Path().apply {
-        moveTo(points.first().x, chartHeight)
-        lineTo(points.first().x, points.first().y)
-        for (i in 1 until points.size) {
-            lineTo(points[i].x, points[i].y)
-        }
-        lineTo(points.last().x, chartHeight)
-        close()
-    }
+    // Close fill path
+    val lastPt = sampled.last()
+    val lastX = (((lastPt.timestampMs - windowStart).toFloat() / windowDuration) * chartWidth)
+        .coerceIn(0f, chartWidth)
+    fillPath.lineTo(lastX, chartHeight)
+    fillPath.close()
+
     drawPath(
         path = fillPath,
         brush = Brush.verticalGradient(
@@ -229,13 +249,6 @@ private fun DrawScope.drawSensorLine(
         ),
     )
 
-    // Line path
-    val linePath = Path().apply {
-        moveTo(points.first().x, points.first().y)
-        for (i in 1 until points.size) {
-            lineTo(points[i].x, points[i].y)
-        }
-    }
     val strokeStyle = if (dashed) {
         Stroke(
             width = 2.5f,

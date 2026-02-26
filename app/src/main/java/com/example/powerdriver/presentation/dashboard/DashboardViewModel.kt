@@ -155,7 +155,7 @@ class DashboardViewModel @Inject constructor(
                         suggestedGear = suggested,
                     )
                 }
-                delay(200L)
+                delay(500L)
             }
         }
     }

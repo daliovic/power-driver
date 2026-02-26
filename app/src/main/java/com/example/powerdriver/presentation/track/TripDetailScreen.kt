@@ -372,9 +372,16 @@ private fun SpeedChart(
         ) {
             if (points.size < 2) return@Canvas
 
-            val maxSpeed = points.maxOf { it.speedKmh }.coerceAtLeast(10f)
-            val minTime = points.first().timestampMs.toFloat()
-            val timeRange = (points.last().timestampMs - points.first().timestampMs).toFloat()
+            // Downsample for rendering
+            val maxDrawPoints = 200
+            val sampled = if (points.size > maxDrawPoints) {
+                val step = points.size.toFloat() / maxDrawPoints
+                List(maxDrawPoints) { i -> points[(i * step).toInt().coerceAtMost(points.lastIndex)] }
+            } else points
+
+            val maxSpeed = sampled.maxOf { it.speedKmh }.coerceAtLeast(10f)
+            val minTime = sampled.first().timestampMs.toFloat()
+            val timeRange = (sampled.last().timestampMs - sampled.first().timestampMs).toFloat()
                 .coerceAtLeast(1f)
             val padding = 4.dp.toPx()
             val chartW = size.width - padding * 2
@@ -394,7 +401,7 @@ private fun SpeedChart(
             // Build path
             val path = Path()
             val fillPath = Path()
-            points.forEachIndexed { idx, pt ->
+            sampled.forEachIndexed { idx, pt ->
                 val x = padding + chartW * ((pt.timestampMs - minTime) / timeRange)
                 val y = padding + chartH * (1f - pt.speedKmh / maxSpeed)
                 if (idx == 0) {
@@ -408,7 +415,7 @@ private fun SpeedChart(
             }
 
             // Close fill path
-            val lastX = padding + chartW * ((points.last().timestampMs - minTime) / timeRange)
+            val lastX = padding + chartW * ((sampled.last().timestampMs - minTime) / timeRange)
             fillPath.lineTo(lastX, padding + chartH)
             fillPath.close()
 

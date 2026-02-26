@@ -138,6 +138,8 @@ class DataViewModel @Inject constructor(
                 it.copy(connectionState = ConnectionState.Connected("DEMO"))
             }
             val startTime = System.currentTimeMillis()
+            val rpmHistory = ArrayList<ChartPoint>(600)
+            val spdHistory = ArrayList<ChartPoint>(600)
             while (true) {
                 if (!_uiState.value.isPaused) {
                     val now = System.currentTimeMillis()
@@ -148,27 +150,26 @@ class DataViewModel @Inject constructor(
                     val coolant = (70f + 20f * (1f - Math.exp(-elapsed / 15.0)).toFloat())
                         .coerceAtMost(92f)
 
+                    val window = _uiState.value.timeWindow
+                    rpmHistory.pruneAndAdd(ChartPoint(now, rpm.toFloat()), now, window)
+                    spdHistory.pruneAndAdd(ChartPoint(now, speed.toFloat()), now, window)
+                    val avgSpd = if (spdHistory.isNotEmpty()) {
+                        (spdHistory.sumOf { it.value.toDouble() } / spdHistory.size).toInt()
+                    } else 0
+
                     _uiState.update { state ->
-                        val window = state.timeWindow
-                        val rpmPt = ChartPoint(now, rpm.toFloat())
-                        val spdPt = ChartPoint(now, speed.toFloat())
-                        val newRpmHistory = (state.rpmHistory + rpmPt).pruneOld(now, window)
-                        val newSpdHistory = (state.speedHistory + spdPt).pruneOld(now, window)
-                        val avgSpd = if (newSpdHistory.isNotEmpty()) {
-                            (newSpdHistory.sumOf { it.value.toDouble() } / newSpdHistory.size).toInt()
-                        } else 0
                         state.copy(
                             currentRpm = rpm,
                             currentSpeed = speed,
                             coolantTemp = coolant,
-                            rpmHistory = newRpmHistory,
-                            speedHistory = newSpdHistory,
+                            rpmHistory = ArrayList(rpmHistory),
+                            speedHistory = ArrayList(spdHistory),
                             maxRpm = maxOf(state.maxRpm, rpm),
                             avgSpeed = avgSpd,
                         )
                     }
                 }
-                delay(200L)
+                delay(500L)
             }
         }
     }
@@ -207,8 +208,15 @@ class DataViewModel @Inject constructor(
         }
     }
 
+    private fun MutableList<ChartPoint>.pruneAndAdd(point: ChartPoint, now: Long, window: TimeWindow): MutableList<ChartPoint> {
+        add(point)
+        val cutoff = now - window.durationMs
+        removeAll { it.timestampMs < cutoff }
+        return this
+    }
+
     private fun List<ChartPoint>.pruneOld(now: Long, window: TimeWindow): List<ChartPoint> {
         val cutoff = now - window.durationMs
-        return filter { it.timestampMs >= cutoff }
+        return filterTo(ArrayList(size)) { it.timestampMs >= cutoff }
     }
 }
