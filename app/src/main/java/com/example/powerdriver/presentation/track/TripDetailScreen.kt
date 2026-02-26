@@ -1,0 +1,500 @@
+package com.example.powerdriver.presentation.track
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.powerdriver.domain.model.Trip
+import com.example.powerdriver.domain.model.TripPoint
+import com.example.powerdriver.ui.theme.AccentBlue
+import com.example.powerdriver.ui.theme.CardBorder
+import com.example.powerdriver.ui.theme.DarkBackground
+import com.example.powerdriver.ui.theme.DarkSurface
+import com.example.powerdriver.ui.theme.DarkSurfaceVariant
+import com.example.powerdriver.ui.theme.GaugeRed
+import com.example.powerdriver.ui.theme.GaugeTrack
+import com.example.powerdriver.ui.theme.PowerDriverDimens
+import com.example.powerdriver.ui.theme.PowerDriverTheme
+import com.example.powerdriver.ui.theme.TextSecondary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+@Composable
+fun TripDetailScreen(
+    viewModel: TripDetailViewModel = hiltViewModel(),
+    onNavigateBack: () -> Unit = {},
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(uiState.isDeleted) {
+        if (uiState.isDeleted) onNavigateBack()
+    }
+
+    TripDetailContent(
+        uiState = uiState,
+        onBack = onNavigateBack,
+        onDelete = viewModel::deleteTrip,
+    )
+}
+
+@Composable
+private fun TripDetailContent(
+    uiState: TripDetailUiState,
+    onBack: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .windowInsetsPadding(WindowInsets.statusBars),
+    ) {
+        // Top bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            Text(
+                text = "Trip Details",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+
+        if (uiState.isLoading) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = AccentBlue)
+            }
+            return
+        }
+
+        val trip = uiState.trip ?: return
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 32.dp),
+        ) {
+            // Summary header
+            item {
+                TripSummaryHeader(
+                    trip = trip,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+
+            // Stats grid
+            item {
+                Spacer(modifier = Modifier.height(12.dp))
+                StatsGrid(
+                    trip = trip,
+                    pointCount = uiState.points.size,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+
+            // Speed chart
+            if (uiState.points.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SpeedChart(
+                        points = uiState.points,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+
+            // Delete button
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                Button(
+                    onClick = onDelete,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(48.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GaugeRed.copy(alpha = 0.15f),
+                        contentColor = GaugeRed,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Delete Trip",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TripSummaryHeader(
+    trip: Trip,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(DarkSurface)
+            .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(DarkSurfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Route,
+                contentDescription = null,
+                tint = AccentBlue,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(16.dp))
+        Column {
+            Text(
+                text = formatDetailDate(trip.startTimeMs),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${formatDuration(trip.durationMs)} · ${trip.drivingMode} mode",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatsGrid(
+    trip: Trip,
+    pointCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DetailStatCard(
+                icon = Icons.Outlined.Route,
+                label = "DISTANCE",
+                value = "%.2f km".format(trip.distanceKm),
+                accentColor = AccentBlue,
+                modifier = Modifier.weight(1f),
+            )
+            DetailStatCard(
+                icon = Icons.Outlined.Timer,
+                label = "DURATION",
+                value = formatDuration(trip.durationMs),
+                accentColor = AccentBlue,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DetailStatCard(
+                icon = Icons.Outlined.Speed,
+                label = "AVG SPEED",
+                value = "%.1f km/h".format(trip.avgSpeedKmh),
+                accentColor = AccentBlue,
+                modifier = Modifier.weight(1f),
+            )
+            DetailStatCard(
+                icon = Icons.Outlined.Speed,
+                label = "MAX SPEED",
+                value = "%.1f km/h".format(trip.maxSpeedKmh),
+                accentColor = GaugeRed,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        DetailStatCard(
+            icon = Icons.Outlined.Route,
+            label = "DATA POINTS",
+            value = "%,d recorded".format(pointCount),
+            accentColor = AccentBlue,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun DetailStatCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(DarkSurface)
+            .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = TextSecondary,
+                letterSpacing = 1.sp,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun SpeedChart(
+    points: List<TripPoint>,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(DarkSurface)
+            .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
+            .padding(16.dp),
+    ) {
+        Text(
+            text = "SPEED OVER TIME",
+            style = MaterialTheme.typography.labelMedium,
+            color = TextSecondary,
+            letterSpacing = 1.5.sp,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        val lineColor = AccentBlue
+        val fillColor = AccentBlue.copy(alpha = 0.15f)
+        val gridColor = GaugeTrack
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(160.dp),
+        ) {
+            if (points.size < 2) return@Canvas
+
+            val maxSpeed = points.maxOf { it.speedKmh }.coerceAtLeast(10f)
+            val minTime = points.first().timestampMs.toFloat()
+            val timeRange = (points.last().timestampMs - points.first().timestampMs).toFloat()
+                .coerceAtLeast(1f)
+            val padding = 4.dp.toPx()
+            val chartW = size.width - padding * 2
+            val chartH = size.height - padding * 2
+
+            // Grid lines
+            for (i in 0..4) {
+                val y = padding + chartH * (1f - i / 4f)
+                drawLine(
+                    color = gridColor,
+                    start = Offset(padding, y),
+                    end = Offset(size.width - padding, y),
+                    strokeWidth = 1f,
+                )
+            }
+
+            // Build path
+            val path = Path()
+            val fillPath = Path()
+            points.forEachIndexed { idx, pt ->
+                val x = padding + chartW * ((pt.timestampMs - minTime) / timeRange)
+                val y = padding + chartH * (1f - pt.speedKmh / maxSpeed)
+                if (idx == 0) {
+                    path.moveTo(x, y)
+                    fillPath.moveTo(x, padding + chartH)
+                    fillPath.lineTo(x, y)
+                } else {
+                    path.lineTo(x, y)
+                    fillPath.lineTo(x, y)
+                }
+            }
+
+            // Close fill path
+            val lastX = padding + chartW * ((points.last().timestampMs - minTime) / timeRange)
+            fillPath.lineTo(lastX, padding + chartH)
+            fillPath.close()
+
+            // Draw fill
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(fillColor, Color.Transparent),
+                    startY = padding,
+                    endY = padding + chartH,
+                ),
+            )
+
+            // Draw line
+            drawPath(
+                path = path,
+                color = lineColor,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+
+        // Y-axis labels
+        val maxSpeed = points.maxOfOrNull { it.speedKmh }?.toInt() ?: 0
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "0 km/h",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = TextSecondary.copy(alpha = 0.6f),
+            )
+            Text(
+                text = "$maxSpeed km/h",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = TextSecondary.copy(alpha = 0.6f),
+            )
+        }
+    }
+}
+
+private fun formatDuration(ms: Long): String {
+    val hours = TimeUnit.MILLISECONDS.toHours(ms)
+    val minutes = TimeUnit.MILLISECONDS.toMinutes(ms) % 60
+    val seconds = TimeUnit.MILLISECONDS.toSeconds(ms) % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
+}
+
+private val detailDateFormat = SimpleDateFormat("EEEE, MMM d yyyy · HH:mm", Locale.US)
+
+private fun formatDetailDate(timestampMs: Long): String = detailDateFormat.format(Date(timestampMs))
+
+@Preview(showBackground = true, widthDp = 400, heightDp = 800)
+@Composable
+private fun TripDetailPreview() {
+    val now = System.currentTimeMillis()
+    val points = (0..100).map { i ->
+        TripPoint(
+            id = i.toLong(),
+            tripId = 1,
+            timestampMs = now - (100 - i) * 1000L,
+            latitude = 48.8566 + i * 0.0001,
+            longitude = 2.3522 + i * 0.0001,
+            speedKmh = (60 + 30 * kotlin.math.sin(i * 0.1)).toFloat(),
+        )
+    }
+    PowerDriverTheme {
+        TripDetailContent(
+            uiState = TripDetailUiState(
+                trip = Trip(
+                    id = 1,
+                    startTimeMs = now - 3_600_000,
+                    endTimeMs = now - 1_800_000,
+                    distanceKm = 12.4,
+                    avgSpeedKmh = 42.0,
+                    maxSpeedKmh = 78.0,
+                ),
+                points = points,
+                isLoading = false,
+            ),
+            onBack = {},
+            onDelete = {},
+        )
+    }
+}
