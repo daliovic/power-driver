@@ -21,6 +21,7 @@ data class SettingsUiState(
     val selectedAdapterAddress: String? = null,
     val pollIntervalMs: Long = 250L,
     val connectionState: ConnectionState = ConnectionState.Disconnected,
+    val isDemoMode: Boolean = false,
 )
 
 @HiltViewModel
@@ -36,6 +37,7 @@ class SettingsViewModel @Inject constructor(
     init {
         loadSettings()
         collectConnectionState()
+        collectDemoMode()
     }
 
     private fun loadSettings() {
@@ -59,6 +61,20 @@ class SettingsViewModel @Inject constructor(
             obdRepository.connectionState.collect { state ->
                 _uiState.update { it.copy(connectionState = state) }
             }
+        }
+    }
+
+    private fun collectDemoMode() {
+        viewModelScope.launch {
+            settingsRepository.demoMode.collect { enabled ->
+                _uiState.update { it.copy(isDemoMode = enabled) }
+            }
+        }
+    }
+
+    fun onDemoModeToggled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.saveDemoMode(enabled)
         }
     }
 

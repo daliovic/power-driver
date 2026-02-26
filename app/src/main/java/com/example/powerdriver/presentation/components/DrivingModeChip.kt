@@ -27,12 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.powerdriver.ui.theme.CardBorder
 import com.example.powerdriver.ui.theme.DarkSurface
+import com.example.powerdriver.ui.theme.GaugeYellow
 import com.example.powerdriver.ui.theme.PowerDriverTheme
 import com.example.powerdriver.ui.theme.StatusConnected
 import com.example.powerdriver.ui.theme.TextSecondary
 
 @Composable
 fun DrivingModeChip(
+    isDemoMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "mode_pulse")
@@ -45,6 +47,9 @@ fun DrivingModeChip(
         ),
         label = "dot_pulse",
     )
+
+    val dotColor = if (isDemoMode) GaugeYellow else StatusConnected
+    val label = if (isDemoMode) "DEMO" else "NORMAL"
 
     Row(
         modifier = modifier
@@ -60,10 +65,10 @@ fun DrivingModeChip(
                 .size(8.dp)
                 .alpha(pulseAlpha)
                 .clip(CircleShape)
-                .background(StatusConnected)
+                .background(dotColor)
         )
         Text(
-            text = "NORMAL",
+            text = label,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontSize = 14.sp,
                 letterSpacing = 1.sp,
