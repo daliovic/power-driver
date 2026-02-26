@@ -38,7 +38,7 @@ fun NumericDisplay(
     ) {
         Text(
             text = if (value != null) "$animatedValue" else "---",
-            style = MaterialTheme.typography.displayMedium,
+            style = MaterialTheme.typography.displaySmall,
             color = if (value != null) MaterialTheme.colorScheme.onSurface else TextDisabled,
             textAlign = TextAlign.Center,
         )
@@ -49,7 +49,7 @@ fun NumericDisplay(
             textAlign = TextAlign.Center,
         )
         Text(
-            text = label,
+            text = label.uppercase(),
             style = MaterialTheme.typography.labelMedium,
             color = TextSecondary,
             textAlign = TextAlign.Center,
@@ -57,7 +57,7 @@ fun NumericDisplay(
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF0A0A0A)
+@Preview(showBackground = true, backgroundColor = 0xFF101C22)
 @Composable
 private fun NumericDisplayPreview() {
     PowerDriverTheme {
@@ -65,7 +65,7 @@ private fun NumericDisplayPreview() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF0A0A0A)
+@Preview(showBackground = true, backgroundColor = 0xFF101C22)
 @Composable
 private fun NumericDisplayNoDataPreview() {
     PowerDriverTheme {

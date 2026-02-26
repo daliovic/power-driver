@@ -86,6 +86,15 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    fun onRetryConnection() {
+        viewModelScope.launch {
+            val lastAdapter = settingsRepository.lastAdapterAddress.first()
+            if (lastAdapter != null) {
+                connectToAdapter(lastAdapter)
+            }
+        }
+    }
+
     fun onConnectClick(macAddress: String) {
         viewModelScope.launch { connectToAdapter(macAddress) }
     }

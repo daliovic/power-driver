@@ -1,17 +1,17 @@
 package com.example.powerdriver.presentation.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,8 +43,10 @@ import com.example.powerdriver.domain.model.AdapterInfo
 import com.example.powerdriver.domain.model.ConnectionState
 import com.example.powerdriver.presentation.components.ConnectionStatusIndicator
 import com.example.powerdriver.ui.theme.AccentBlue
+import com.example.powerdriver.ui.theme.CardBorder
 import com.example.powerdriver.ui.theme.DarkBackground
 import com.example.powerdriver.ui.theme.DarkSurface
+import com.example.powerdriver.ui.theme.PowerDriverDimens
 import com.example.powerdriver.ui.theme.PowerDriverTheme
 import com.example.powerdriver.ui.theme.TextSecondary
 
@@ -75,8 +77,7 @@ private fun SettingsContent(
         modifier = Modifier
             .fillMaxSize()
             .background(DarkBackground)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars),
+            .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         TopAppBar(
             title = { Text("Settings") },
@@ -97,6 +98,7 @@ private fun SettingsContent(
 
         LazyColumn(
             modifier = Modifier.padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 32.dp),
         ) {
             // Connection status
             item {
@@ -141,12 +143,14 @@ private fun SettingsContent(
             }
 
             items(uiState.pairedAdapters) { adapter ->
+                val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(shape)
                         .background(DarkSurface)
+                        .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
                         .clickable { onAdapterSelected(adapter.macAddress) }
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -154,7 +158,7 @@ private fun SettingsContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = adapter.name,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(

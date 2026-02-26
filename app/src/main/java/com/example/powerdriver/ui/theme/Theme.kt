@@ -18,6 +18,7 @@ private val DarkColorScheme = darkColorScheme(
     onBackground = TextPrimary,
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = TextSecondary,
+    outline = CardBorder,
     error = GaugeRed,
 )
 
@@ -27,7 +28,7 @@ fun PowerDriverTheme(content: @Composable () -> Unit) {
     LaunchedEffect(Unit) {
         activity?.window?.let { window ->
             window.statusBarColor = DarkBackground.toArgb()
-            window.navigationBarColor = DarkBackground.toArgb()
+            window.navigationBarColor = DarkSurface.toArgb()
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = false
                 isAppearanceLightNavigationBars = false

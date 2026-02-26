@@ -5,33 +5,41 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.powerdriver.domain.model.ConnectionState
 import com.example.powerdriver.presentation.components.ConnectionStatusIndicator
+import com.example.powerdriver.presentation.components.DrivingModeChip
 import com.example.powerdriver.presentation.components.GaugeGrid
+import com.example.powerdriver.ui.theme.BackgroundGlow
 import com.example.powerdriver.ui.theme.DarkBackground
+import com.example.powerdriver.ui.theme.PowerDriverDimens
 import com.example.powerdriver.ui.theme.PowerDriverTheme
 import com.example.powerdriver.ui.theme.TextSecondary
 
@@ -58,9 +66,22 @@ fun DashboardScreen(
         }
     }
 
+    val context = LocalContext.current
+
     DashboardContent(
         uiState = uiState,
-        onStatusClick = onNavigateToSettings,
+        onStatusClick = {
+            val state = uiState.connectionState
+            if (state is ConnectionState.Error) {
+                Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
+                viewModel.onRetryConnection()
+            } else if (state is ConnectionState.Disconnected) {
+                viewModel.onRetryConnection()
+                Toast.makeText(context, "Reconnecting...", Toast.LENGTH_SHORT).show()
+            } else {
+                onNavigateToSettings()
+            }
+        },
         onSettingsClick = onNavigateToSettings,
     )
 }
@@ -71,41 +92,61 @@ private fun DashboardContent(
     onStatusClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkBackground)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars),
+            .background(DarkBackground),
     ) {
-        // Top bar with connection status and settings
-        Row(
+        // Background glow behind gauge area
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ConnectionStatusIndicator(
-                state = uiState.connectionState,
-                onClick = onStatusClick,
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            IconButton(onClick = onSettingsClick) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = "Settings",
-                    tint = TextSecondary,
-                )
-            }
-        }
-
-        // Gauges
-        GaugeGrid(
-            rpm = uiState.rpm,
-            speed = uiState.speed,
-            coolantTemp = uiState.coolantTemp,
-            modifier = Modifier.fillMaxSize(),
+                .align(Alignment.TopCenter)
+                .padding(top = 120.dp)
+                .size(PowerDriverDimens.backgroundGlowSize)
+                .background(
+                    brush = Brush.radialGradient(
+                        colors = listOf(BackgroundGlow, Color.Transparent),
+                    ),
+                ),
         )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
+        ) {
+            // Header row: ConnectionStatus | DrivingModeChip | Settings
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ConnectionStatusIndicator(
+                    state = uiState.connectionState,
+                    onClick = onStatusClick,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                DrivingModeChip()
+                Spacer(modifier = Modifier.weight(1f))
+                IconButton(onClick = onSettingsClick) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Settings",
+                        tint = TextSecondary,
+                    )
+                }
+            }
+
+            // Gauges
+            GaugeGrid(
+                rpm = uiState.rpm,
+                speed = uiState.speed,
+                coolantTemp = uiState.coolantTemp,
+                coolantWarning = uiState.coolantWarning,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 
@@ -116,7 +157,7 @@ private fun DashboardPreview() {
         DashboardContent(
             uiState = DashboardUiState(
                 rpm = 3450,
-                speed = 78,
+                speed = 124,
                 coolantTemp = 92f,
                 connectionState = ConnectionState.Connected("00:11:22"),
             ),

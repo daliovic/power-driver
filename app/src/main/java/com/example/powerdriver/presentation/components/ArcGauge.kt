@@ -6,9 +6,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,11 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.powerdriver.ui.theme.AccentBlue
 import com.example.powerdriver.ui.theme.GaugeGreen
 import com.example.powerdriver.ui.theme.GaugeRed
 import com.example.powerdriver.ui.theme.GaugeTrack
@@ -33,35 +36,38 @@ import com.example.powerdriver.ui.theme.TextSecondary
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val MAX_RPM = 8000f
-private const val GREEN_LIMIT = 3000f
-private const val YELLOW_LIMIT = 5500f
+private const val MAX_SPEED = 220f
 private const val ARC_START_ANGLE = 150f
 private const val ARC_SWEEP_ANGLE = 240f
+private const val REDLINE_START = 0.85f // Speed fraction where redline ticks start
 
 @Composable
 fun ArcGauge(
+    speed: Int?,
     rpm: Int?,
     modifier: Modifier = Modifier,
 ) {
-    val targetFraction = if (rpm != null) (rpm.toFloat() / MAX_RPM).coerceIn(0f, 1f) else 0f
+    val targetFraction = if (speed != null) (speed.toFloat() / MAX_SPEED).coerceIn(0f, 1f) else 0f
     val animatedFraction by animateFloatAsState(
         targetValue = targetFraction,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 300f),
-        label = "rpm_needle",
+        label = "speed_arc",
     )
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.2f)
+                .aspectRatio(1f)
                 .padding(16.dp)
         ) {
             val strokeWidth = 14.dp.toPx()
             val arcPadding = strokeWidth / 2 + 8.dp.toPx()
             val arcSize = Size(size.width - arcPadding * 2, size.width - arcPadding * 2)
             val topLeft = Offset(arcPadding, (size.height - arcSize.height) / 2)
+            val cx = topLeft.x + arcSize.width / 2
+            val cy = topLeft.y + arcSize.height / 2
+            val radius = arcSize.width / 2
 
             // Track arc
             drawArc(
@@ -74,66 +80,54 @@ fun ArcGauge(
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
             )
 
-            if (rpm != null) {
-                // Green zone
-                val greenSweep = (GREEN_LIMIT / MAX_RPM * ARC_SWEEP_ANGLE)
-                    .coerceAtMost(animatedFraction * ARC_SWEEP_ANGLE)
+            if (speed != null && animatedFraction > 0.001f) {
+                // Gradient arc fill using sweep gradient
+                // Map color stops to the 240° arc range
+                val gradientBrush = Brush.sweepGradient(
+                    colorStops = arrayOf(
+                        0f to AccentBlue,
+                        ARC_START_ANGLE / 360f to AccentBlue,
+                        (ARC_START_ANGLE + ARC_SWEEP_ANGLE * 0.25f) / 360f to GaugeGreen,
+                        (ARC_START_ANGLE + ARC_SWEEP_ANGLE * 0.6f) / 360f to GaugeYellow,
+                        (ARC_START_ANGLE + ARC_SWEEP_ANGLE * 0.85f) / 360f to GaugeRed,
+                        (ARC_START_ANGLE + ARC_SWEEP_ANGLE) / 360f to GaugeRed,
+                        1f to AccentBlue,
+                    ),
+                    center = Offset(cx, cy),
+                )
+
                 drawArc(
-                    color = GaugeGreen,
+                    brush = gradientBrush,
                     startAngle = ARC_START_ANGLE,
-                    sweepAngle = greenSweep,
+                    sweepAngle = animatedFraction * ARC_SWEEP_ANGLE,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
                     style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
                 )
+            }
 
-                // Yellow zone
-                if (animatedFraction > GREEN_LIMIT / MAX_RPM) {
-                    val yellowStart = GREEN_LIMIT / MAX_RPM * ARC_SWEEP_ANGLE
-                    val yellowSweep = ((YELLOW_LIMIT / MAX_RPM * ARC_SWEEP_ANGLE) - yellowStart)
-                        .coerceAtMost(animatedFraction * ARC_SWEEP_ANGLE - yellowStart)
-                        .coerceAtLeast(0f)
-                    drawArc(
-                        color = GaugeYellow,
-                        startAngle = ARC_START_ANGLE + yellowStart,
-                        sweepAngle = yellowSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                    )
-                }
-
-                // Red zone
-                if (animatedFraction > YELLOW_LIMIT / MAX_RPM) {
-                    val redStart = YELLOW_LIMIT / MAX_RPM * ARC_SWEEP_ANGLE
-                    val redSweep = (animatedFraction * ARC_SWEEP_ANGLE - redStart)
-                        .coerceAtLeast(0f)
-                    drawArc(
-                        color = GaugeRed,
-                        startAngle = ARC_START_ANGLE + redStart,
-                        sweepAngle = redSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                    )
-                }
-
-                // Needle indicator dot
-                val needleAngle = Math.toRadians(
-                    (ARC_START_ANGLE + animatedFraction * ARC_SWEEP_ANGLE).toDouble()
+            // Redline ticks at the high end
+            val tickCount = 3
+            val tickLength = strokeWidth * 1.2f
+            val tickStroke = 2.dp.toPx()
+            for (i in 0 until tickCount) {
+                val tickFraction = REDLINE_START + (1f - REDLINE_START) * i / (tickCount - 1)
+                val tickAngle = Math.toRadians(
+                    (ARC_START_ANGLE + tickFraction * ARC_SWEEP_ANGLE).toDouble()
                 )
-                val cx = topLeft.x + arcSize.width / 2
-                val cy = topLeft.y + arcSize.height / 2
-                val radius = arcSize.width / 2
-                val dotX = cx + radius * cos(needleAngle).toFloat()
-                val dotY = cy + radius * sin(needleAngle).toFloat()
-                drawCircle(
-                    color = GaugeRed,
-                    radius = strokeWidth * 0.6f,
-                    center = Offset(dotX, dotY),
+                val innerRadius = radius - strokeWidth / 2 - 4.dp.toPx()
+                val outerRadius = innerRadius - tickLength
+                val startX = cx + innerRadius * cos(tickAngle).toFloat()
+                val startY = cy + innerRadius * sin(tickAngle).toFloat()
+                val endX = cx + outerRadius * cos(tickAngle).toFloat()
+                val endY = cy + outerRadius * sin(tickAngle).toFloat()
+                drawLine(
+                    color = GaugeRed.copy(alpha = 0.6f),
+                    start = Offset(startX, startY),
+                    end = Offset(endX, endY),
+                    strokeWidth = tickStroke,
+                    cap = StrokeCap.Round,
                 )
             }
         }
@@ -144,42 +138,57 @@ fun ArcGauge(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.padding(bottom = 8.dp),
         ) {
+            // Speed (hero)
             Text(
-                text = rpm?.let { "%,d".format(it) } ?: "---",
-                style = MaterialTheme.typography.displayMedium,
-                color = if (rpm != null) MaterialTheme.colorScheme.onSurface else TextDisabled,
+                text = speed?.toString() ?: "---",
+                style = MaterialTheme.typography.displayLarge,
+                color = if (speed != null) MaterialTheme.colorScheme.onSurface else TextDisabled,
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "RPM",
+                text = "KM/H",
                 style = MaterialTheme.typography.labelLarge,
                 color = TextSecondary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            // RPM (secondary)
+            Text(
+                text = "RPM",
+                style = MaterialTheme.typography.labelLarge,
+                color = TextDisabled,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = rpm?.let { "%,d".format(it) } ?: "---",
+                style = MaterialTheme.typography.headlineMedium,
+                color = if (rpm != null) AccentBlue else TextDisabled,
                 textAlign = TextAlign.Center,
             )
         }
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF0A0A0A)
+@Preview(showBackground = true, backgroundColor = 0xFF101C22)
 @Composable
 private fun ArcGaugePreview() {
     PowerDriverTheme {
-        ArcGauge(rpm = 3450, modifier = Modifier.fillMaxWidth())
+        ArcGauge(speed = 124, rpm = 3450, modifier = Modifier.fillMaxWidth())
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF0A0A0A)
+@Preview(showBackground = true, backgroundColor = 0xFF101C22)
 @Composable
-private fun ArcGaugeHighRpmPreview() {
+private fun ArcGaugeHighSpeedPreview() {
     PowerDriverTheme {
-        ArcGauge(rpm = 6200, modifier = Modifier.fillMaxWidth())
+        ArcGauge(speed = 195, rpm = 6200, modifier = Modifier.fillMaxWidth())
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF0A0A0A)
+@Preview(showBackground = true, backgroundColor = 0xFF101C22)
 @Composable
 private fun ArcGaugeNoDataPreview() {
     PowerDriverTheme {
-        ArcGauge(rpm = null, modifier = Modifier.fillMaxWidth())
+        ArcGauge(speed = null, rpm = null, modifier = Modifier.fillMaxWidth())
     }
 }
