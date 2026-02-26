@@ -3,6 +3,7 @@ package com.example.powerdriver.presentation.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.powerdriver.domain.model.ConnectionState
+import com.example.powerdriver.domain.model.DrivingMode
 import com.example.powerdriver.domain.repository.ObdRepository
 import com.example.powerdriver.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,12 +14,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-enum class DrivingMode(val label: String) {
-    Eco("Eco"),
-    Normal("Normal"),
-    Sport("Sport"),
-}
 
 data class ShiftSettingsUiState(
     val drivingMode: DrivingMode = DrivingMode.Normal,

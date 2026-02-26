@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.powerdriver.domain.model.ConnectionState
+import com.example.powerdriver.domain.model.DrivingMode
 import com.example.powerdriver.ui.theme.AccentBlue
 import com.example.powerdriver.ui.theme.CardBorder
 import com.example.powerdriver.ui.theme.DarkBackground
