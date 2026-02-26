@@ -8,20 +8,28 @@ import com.example.powerdriver.domain.usecase.ObserveSensorDataUseCase
 import com.example.powerdriver.domain.repository.ObdRepository
 import com.example.powerdriver.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.sin
 
 data class DashboardUiState(
     val rpm: Int? = null,
     val speed: Int? = null,
     val coolantTemp: Float? = null,
+    val engineLoad: Int? = null,
+    val currentGear: Int? = null,
+    val suggestedGear: Int? = null,
     val connectionState: ConnectionState = ConnectionState.Disconnected,
     val coolantWarning: Boolean = false,
+    val isDemoMode: Boolean = false,
 )
 
 @HiltViewModel
@@ -35,54 +43,134 @@ class DashboardViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
 
+    private var realDataJob: Job? = null
+    private var demoJob: Job? = null
+
     init {
-        collectConnectionState()
-        collectSensorData()
-        autoConnect()
+        observeDemoMode()
     }
 
-    private fun collectConnectionState() {
+    private fun observeDemoMode() {
         viewModelScope.launch {
-            obdRepository.connectionState.collect { state ->
-                _uiState.update { it.copy(connectionState = state) }
-            }
-        }
-    }
-
-    private fun collectSensorData() {
-        viewModelScope.launch {
-            observeSensorData.rpm().collect { reading ->
-                _uiState.update {
-                    it.copy(rpm = if (reading.isValid) reading.value.toInt() else null)
-                }
-            }
-        }
-        viewModelScope.launch {
-            observeSensorData.speed().collect { reading ->
-                _uiState.update {
-                    it.copy(speed = if (reading.isValid) reading.value.toInt() else null)
-                }
-            }
-        }
-        viewModelScope.launch {
-            observeSensorData.coolantTemp().collect { reading ->
-                val temp = if (reading.isValid) reading.value else null
-                _uiState.update {
-                    it.copy(
-                        coolantTemp = temp,
-                        coolantWarning = temp != null && temp > 100f,
-                    )
+            settingsRepository.demoMode.distinctUntilChanged().collect { enabled ->
+                _uiState.update { it.copy(isDemoMode = enabled) }
+                if (enabled) {
+                    stopRealData()
+                    startDemoData()
+                } else {
+                    stopDemoData()
+                    startRealData()
                 }
             }
         }
     }
 
-    private fun autoConnect() {
-        viewModelScope.launch {
+    private fun startRealData() {
+        realDataJob = viewModelScope.launch {
+            launch {
+                obdRepository.connectionState.collect { state ->
+                    _uiState.update { it.copy(connectionState = state) }
+                }
+            }
+            launch {
+                observeSensorData.rpm().collect { reading ->
+                    _uiState.update {
+                        it.copy(rpm = if (reading.isValid) reading.value.toInt() else null)
+                    }
+                }
+            }
+            launch {
+                observeSensorData.speed().collect { reading ->
+                    _uiState.update {
+                        it.copy(speed = if (reading.isValid) reading.value.toInt() else null)
+                    }
+                }
+            }
+            launch {
+                observeSensorData.coolantTemp().collect { reading ->
+                    val temp = if (reading.isValid) reading.value else null
+                    _uiState.update {
+                        it.copy(
+                            coolantTemp = temp,
+                            coolantWarning = temp != null && temp > 100f,
+                        )
+                    }
+                }
+            }
+            // Auto-connect to last adapter
             val lastAdapter = settingsRepository.lastAdapterAddress.first()
             if (lastAdapter != null) {
                 connectToAdapter(lastAdapter)
             }
+        }
+    }
+
+    private fun stopRealData() {
+        realDataJob?.cancel()
+        realDataJob = null
+    }
+
+    private fun startDemoData() {
+        demoJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(connectionState = ConnectionState.Connected("DEMO"))
+            }
+            val startTime = System.currentTimeMillis()
+            while (true) {
+                val elapsed = (System.currentTimeMillis() - startTime) / 1000.0
+                // Speed: sine wave oscillating 60–160 km/h, ~15s period
+                val speedWave = sin(2 * Math.PI * elapsed / 15.0)
+                val speed = (110 + 50 * speedWave).toInt()
+                // RPM: correlated with speed, ~1500–5500
+                val rpm = (3500 + 2000 * speedWave).toInt()
+                // Coolant: rises from 70 → 90 over ~30s then stabilizes
+                val coolant = (70f + 20f * (1f - Math.exp(-elapsed / 15.0)).toFloat())
+                    .coerceAtMost(92f)
+
+                // Engine load: varies with speed, 20–70%
+                val load = (45 + 25 * speedWave).toInt()
+                // Gear estimation: based on speed ranges
+                val gear = when {
+                    speed < 20 -> 1
+                    speed < 40 -> 2
+                    speed < 70 -> 3
+                    speed < 100 -> 4
+                    else -> 5
+                }
+                // Suggest upshift when RPM > 3200 and not in top gear
+                val suggested = when {
+                    rpm > 3200 && gear < 5 -> gear + 1
+                    rpm < 1500 && gear > 1 -> gear - 1
+                    else -> null
+                }
+
+                _uiState.update {
+                    it.copy(
+                        speed = speed,
+                        rpm = rpm,
+                        coolantTemp = coolant,
+                        coolantWarning = coolant > 100f,
+                        engineLoad = load,
+                        currentGear = gear,
+                        suggestedGear = suggested,
+                    )
+                }
+                delay(200L)
+            }
+        }
+    }
+
+    private fun stopDemoData() {
+        demoJob?.cancel()
+        demoJob = null
+        _uiState.update {
+            it.copy(
+                rpm = null,
+                speed = null,
+                coolantTemp = null,
+                connectionState = ConnectionState.Disconnected,
+                coolantWarning = false,
+            )
         }
     }
 

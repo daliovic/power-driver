@@ -127,7 +127,7 @@ private fun DashboardContent(
                     onClick = onStatusClick,
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                DrivingModeChip()
+                DrivingModeChip(isDemoMode = uiState.isDemoMode)
                 Spacer(modifier = Modifier.weight(1f))
                 IconButton(onClick = onSettingsClick) {
                     Icon(
@@ -144,6 +144,9 @@ private fun DashboardContent(
                 speed = uiState.speed,
                 coolantTemp = uiState.coolantTemp,
                 coolantWarning = uiState.coolantWarning,
+                engineLoad = uiState.engineLoad,
+                currentGear = uiState.currentGear,
+                suggestedGear = uiState.suggestedGear,
                 modifier = Modifier.fillMaxSize(),
             )
         }
