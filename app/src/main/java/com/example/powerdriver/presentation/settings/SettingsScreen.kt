@@ -67,6 +67,7 @@ fun SettingsScreen(
         onNavigateBack = onNavigateBack,
         onAdapterSelected = viewModel::onAdapterSelected,
         onPollIntervalChanged = viewModel::onPollIntervalChanged,
+
         onDemoModeToggled = viewModel::onDemoModeToggled,
         onNavigateToShiftSettings = onNavigateToShiftSettings,
     )
@@ -113,6 +114,7 @@ private fun SettingsContent(
             item {
                 ConnectionStatusIndicator(
                     state = uiState.connectionState,
+                    ecuResponding = false,
                     onClick = {},
                     modifier = Modifier.padding(vertical = 12.dp),
                 )

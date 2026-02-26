@@ -28,6 +28,7 @@ data class DashboardUiState(
     val currentGear: Int? = null,
     val suggestedGear: Int? = null,
     val connectionState: ConnectionState = ConnectionState.Disconnected,
+    val ecuResponding: Boolean = false,
     val coolantWarning: Boolean = false,
     val isDemoMode: Boolean = false,
 )
@@ -74,15 +75,23 @@ class DashboardViewModel @Inject constructor(
             }
             launch {
                 observeSensorData.rpm().collect { reading ->
+                    val valid = reading.isValid
                     _uiState.update {
-                        it.copy(rpm = if (reading.isValid) reading.value.toInt() else null)
+                        it.copy(
+                            rpm = if (valid) reading.value.toInt() else null,
+                            ecuResponding = valid || it.speed != null,
+                        )
                     }
                 }
             }
             launch {
                 observeSensorData.speed().collect { reading ->
+                    val valid = reading.isValid
                     _uiState.update {
-                        it.copy(speed = if (reading.isValid) reading.value.toInt() else null)
+                        it.copy(
+                            speed = if (valid) reading.value.toInt() else null,
+                            ecuResponding = valid || it.rpm != null,
+                        )
                     }
                 }
             }
@@ -113,7 +122,10 @@ class DashboardViewModel @Inject constructor(
     private fun startDemoData() {
         demoJob = viewModelScope.launch {
             _uiState.update {
-                it.copy(connectionState = ConnectionState.Connected("DEMO"))
+                it.copy(
+                    connectionState = ConnectionState.Connected("DEMO"),
+                    ecuResponding = true,
+                )
             }
             val startTime = System.currentTimeMillis()
             while (true) {
@@ -169,6 +181,7 @@ class DashboardViewModel @Inject constructor(
                 speed = null,
                 coolantTemp = null,
                 connectionState = ConnectionState.Disconnected,
+                ecuResponding = false,
                 coolantWarning = false,
             )
         }

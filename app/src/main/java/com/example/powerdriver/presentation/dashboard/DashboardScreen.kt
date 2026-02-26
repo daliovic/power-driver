@@ -7,8 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -115,21 +113,26 @@ private fun DashboardContent(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars),
         ) {
-            // Header row: ConnectionStatus | DrivingModeChip | Settings
-            Row(
+            // Header: ConnectionStatus (left) | DrivingModeChip (center) | Settings (right)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 ConnectionStatusIndicator(
                     state = uiState.connectionState,
+                    ecuResponding = uiState.ecuResponding,
                     onClick = onStatusClick,
+                    modifier = Modifier.align(Alignment.CenterStart),
                 )
-                Spacer(modifier = Modifier.weight(1f))
-                DrivingModeChip(isDemoMode = uiState.isDemoMode)
-                Spacer(modifier = Modifier.weight(1f))
-                IconButton(onClick = onSettingsClick) {
+                DrivingModeChip(
+                    isDemoMode = uiState.isDemoMode,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                IconButton(
+                    onClick = onSettingsClick,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
                         contentDescription = "Settings",
