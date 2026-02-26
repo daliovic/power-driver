@@ -65,6 +65,14 @@ dependencies {
     // DataStore
     implementation(libs.datastore.preferences)
 
+    // Room
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+
+    // Location
+    implementation(libs.play.services.location)
+
     // Coroutines
     implementation(libs.coroutines.core)
     implementation(libs.coroutines.android)
