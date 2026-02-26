@@ -9,9 +9,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.powerdriver.presentation.components.NavTab
 import com.example.powerdriver.presentation.components.PowerDriverBottomNav
 import com.example.powerdriver.presentation.dashboard.DashboardScreen
@@ -19,6 +21,7 @@ import com.example.powerdriver.presentation.data.DataScreen
 import com.example.powerdriver.presentation.settings.SettingsScreen
 import com.example.powerdriver.presentation.settings.ShiftSettingsScreen
 import com.example.powerdriver.presentation.track.TrackScreen
+import com.example.powerdriver.presentation.track.TripDetailScreen
 import com.example.powerdriver.ui.theme.DarkBackground
 
 object Routes {
@@ -27,6 +30,9 @@ object Routes {
     const val TRACK = "track"
     const val SETTINGS = "settings"
     const val SHIFT_SETTINGS = "shift_settings"
+    const val TRIP_DETAIL = "trip_detail/{tripId}"
+
+    fun tripDetail(tripId: Long) = "trip_detail/$tripId"
 }
 
 @Composable
@@ -80,7 +86,19 @@ fun PowerDriverNavGraph(
             }
             composable(Routes.TRACK) {
                 currentTab = NavTab.TRACK
-                TrackScreen()
+                TrackScreen(
+                    onNavigateToTripDetail = { tripId ->
+                        navController.navigate(Routes.tripDetail(tripId))
+                    },
+                )
+            }
+            composable(
+                route = Routes.TRIP_DETAIL,
+                arguments = listOf(navArgument("tripId") { type = NavType.LongType }),
+            ) {
+                TripDetailScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
             }
             composable(Routes.SETTINGS) {
                 currentTab = NavTab.TUNE
