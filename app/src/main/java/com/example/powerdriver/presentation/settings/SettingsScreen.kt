@@ -27,6 +27,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -42,10 +44,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.powerdriver.domain.model.AdapterInfo
 import com.example.powerdriver.domain.model.ConnectionState
 import com.example.powerdriver.presentation.components.ConnectionStatusIndicator
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import com.example.powerdriver.ui.theme.AccentBlue
 import com.example.powerdriver.ui.theme.CardBorder
 import com.example.powerdriver.ui.theme.DarkBackground
 import com.example.powerdriver.ui.theme.DarkSurface
+import com.example.powerdriver.ui.theme.GaugeYellow
 import com.example.powerdriver.ui.theme.PowerDriverDimens
 import com.example.powerdriver.ui.theme.PowerDriverTheme
 import com.example.powerdriver.ui.theme.TextSecondary
@@ -53,6 +57,7 @@ import com.example.powerdriver.ui.theme.TextSecondary
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToShiftSettings: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -62,6 +67,8 @@ fun SettingsScreen(
         onNavigateBack = onNavigateBack,
         onAdapterSelected = viewModel::onAdapterSelected,
         onPollIntervalChanged = viewModel::onPollIntervalChanged,
+        onDemoModeToggled = viewModel::onDemoModeToggled,
+        onNavigateToShiftSettings = onNavigateToShiftSettings,
     )
 }
 
@@ -72,6 +79,8 @@ private fun SettingsContent(
     onNavigateBack: () -> Unit,
     onAdapterSelected: (String) -> Unit,
     onPollIntervalChanged: (Long) -> Unit,
+    onDemoModeToggled: (Boolean) -> Unit,
+    onNavigateToShiftSettings: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -119,6 +128,48 @@ private fun SettingsContent(
                         modifier = Modifier.padding(vertical = 8.dp),
                     )
                 }
+            }
+
+            // Demo mode section
+            item {
+                Text(
+                    text = "DEMO MODE",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = GaugeYellow,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+                val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(DarkSurface)
+                        .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Simulate driving data",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Simulate driving data without OBD-II connection",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.isDemoMode,
+                        onCheckedChange = onDemoModeToggled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = GaugeYellow,
+                            checkedTrackColor = GaugeYellow.copy(alpha = 0.3f),
+                        ),
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
             // Adapter section
@@ -206,6 +257,46 @@ private fun SettingsContent(
                     Text("1000ms (1Hz)", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 }
             }
+
+            // Shift Logic section
+            item {
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    text = "SHIFT LOGIC",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AccentBlue,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+                val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(DarkSurface)
+                        .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
+                        .clickable { onNavigateToShiftSettings() }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Gear shift settings",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Driving modes, RPM thresholds, alerts",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = "Open",
+                        tint = TextSecondary,
+                    )
+                }
+            }
         }
     }
 }
@@ -226,6 +317,8 @@ private fun SettingsPreview() {
             onNavigateBack = {},
             onAdapterSelected = {},
             onPollIntervalChanged = {},
+            onDemoModeToggled = {},
+            onNavigateToShiftSettings = {},
         )
     }
 }

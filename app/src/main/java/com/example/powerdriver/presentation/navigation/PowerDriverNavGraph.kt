@@ -15,12 +15,18 @@ import androidx.navigation.compose.rememberNavController
 import com.example.powerdriver.presentation.components.NavTab
 import com.example.powerdriver.presentation.components.PowerDriverBottomNav
 import com.example.powerdriver.presentation.dashboard.DashboardScreen
+import com.example.powerdriver.presentation.data.DataScreen
 import com.example.powerdriver.presentation.settings.SettingsScreen
+import com.example.powerdriver.presentation.settings.ShiftSettingsScreen
+import com.example.powerdriver.presentation.track.TrackScreen
 import com.example.powerdriver.ui.theme.DarkBackground
 
 object Routes {
     const val DASHBOARD = "dashboard"
+    const val DATA = "data"
+    const val TRACK = "track"
     const val SETTINGS = "settings"
+    const val SHIFT_SETTINGS = "shift_settings"
 }
 
 @Composable
@@ -36,18 +42,17 @@ fun PowerDriverNavGraph(
                 currentTab = currentTab,
                 onTabSelected = { tab ->
                     currentTab = tab
-                    when (tab) {
-                        NavTab.DASH -> {
-                            navController.navigate(Routes.DASHBOARD) {
-                                popUpTo(Routes.DASHBOARD) { inclusive = true }
-                            }
+                    val route = when (tab) {
+                        NavTab.DASH -> Routes.DASHBOARD
+                        NavTab.DATA -> Routes.DATA
+                        NavTab.TRACK -> Routes.TRACK
+                        NavTab.TUNE -> Routes.SETTINGS
+                    }
+                    navController.navigate(route) {
+                        popUpTo(Routes.DASHBOARD) {
+                            inclusive = tab == NavTab.DASH
                         }
-                        NavTab.TUNE -> {
-                            navController.navigate(Routes.SETTINGS) {
-                                popUpTo(Routes.DASHBOARD)
-                            }
-                        }
-                        else -> { /* Data and Track: not yet implemented */ }
+                        launchSingleTop = true
                     }
                 },
             )
@@ -69,6 +74,14 @@ fun PowerDriverNavGraph(
                     },
                 )
             }
+            composable(Routes.DATA) {
+                currentTab = NavTab.DATA
+                DataScreen()
+            }
+            composable(Routes.TRACK) {
+                currentTab = NavTab.TRACK
+                TrackScreen()
+            }
             composable(Routes.SETTINGS) {
                 currentTab = NavTab.TUNE
                 SettingsScreen(
@@ -76,6 +89,14 @@ fun PowerDriverNavGraph(
                         currentTab = NavTab.DASH
                         navController.popBackStack()
                     },
+                    onNavigateToShiftSettings = {
+                        navController.navigate(Routes.SHIFT_SETTINGS)
+                    },
+                )
+            }
+            composable(Routes.SHIFT_SETTINGS) {
+                ShiftSettingsScreen(
+                    onNavigateBack = { navController.popBackStack() },
                 )
             }
         }
