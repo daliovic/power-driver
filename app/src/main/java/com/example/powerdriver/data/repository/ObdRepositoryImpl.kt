@@ -9,6 +9,7 @@ import com.example.powerdriver.domain.model.AdapterInfo
 import com.example.powerdriver.domain.model.ConnectionState
 import com.example.powerdriver.domain.model.SensorReading
 import com.example.powerdriver.domain.repository.ObdRepository
+import com.github.eltonvs.obd.command.ObdCommand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +38,12 @@ class ObdRepositoryImpl @Inject constructor(
     override fun observeCoolantTemp(): Flow<SensorReading> = obdPidPoller.pollCoolantTemp()
 
     override fun observeEngineLoad(): Flow<SensorReading> = obdPidPoller.pollEngineLoad()
+
+    override fun observeSensor(
+        command: ObdCommand,
+        pid: String,
+        intervalMs: Long,
+    ): Flow<SensorReading> = obdPidPoller.poll(command, pid, intervalMs)
 
     override suspend fun connect(macAddress: String): Result<Unit> {
         val result = bluetoothConnectionManager.connect(macAddress)

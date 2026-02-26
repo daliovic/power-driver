@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +57,7 @@ private val ChartOrange = Color(0xFFF97316)
 
 @Composable
 fun DataScreen(
+    onNavigateToAllSensors: () -> Unit = {},
     viewModel: DataViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -65,6 +67,7 @@ fun DataScreen(
         onTimeWindowSelected = viewModel::onTimeWindowSelected,
         onTogglePause = viewModel::onTogglePause,
         onReset = viewModel::onReset,
+        onAllSensorsClick = onNavigateToAllSensors,
     )
 }
 
@@ -74,6 +77,7 @@ private fun DataContent(
     onTimeWindowSelected: (TimeWindow) -> Unit,
     onTogglePause: () -> Unit,
     onReset: () -> Unit,
+    onAllSensorsClick: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -92,7 +96,15 @@ private fun DataContent(
                 text = "Sensor Graphs",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
             )
+            IconButton(onClick = onAllSensorsClick) {
+                Icon(
+                    imageVector = Icons.Outlined.Sensors,
+                    contentDescription = "All Sensors",
+                    tint = AccentBlue,
+                )
+            }
         }
 
         LazyColumn(
@@ -387,6 +399,7 @@ private fun DataScreenPreview() {
             onTimeWindowSelected = {},
             onTogglePause = {},
             onReset = {},
+            onAllSensorsClick = {},
         )
     }
 }

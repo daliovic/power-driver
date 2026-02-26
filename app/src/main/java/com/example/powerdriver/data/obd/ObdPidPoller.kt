@@ -27,18 +27,18 @@ class ObdPidPoller @Inject constructor(
 ) {
 
     fun pollRpm(intervalMs: Long = 250L): Flow<SensorReading> =
-        pollSensor(RPMCommand(), "0C", intervalMs)
+        poll(RPMCommand(), "0C", intervalMs)
 
     fun pollSpeed(intervalMs: Long = 250L): Flow<SensorReading> =
-        pollSensor(SpeedCommand(), "0D", intervalMs)
+        poll(SpeedCommand(), "0D", intervalMs)
 
     fun pollCoolantTemp(intervalMs: Long = 2000L): Flow<SensorReading> =
-        pollSensor(EngineCoolantTemperatureCommand(), "05", intervalMs)
+        poll(EngineCoolantTemperatureCommand(), "05", intervalMs)
 
     fun pollEngineLoad(intervalMs: Long = 500L): Flow<SensorReading> =
-        pollSensor(LoadCommand(), "04", intervalMs)
+        poll(LoadCommand(), "04", intervalMs)
 
-    private fun pollSensor(
+    fun poll(
         command: ObdCommand,
         pid: String,
         intervalMs: Long,

@@ -20,6 +20,7 @@ import com.example.powerdriver.presentation.dashboard.DashboardScreen
 import com.example.powerdriver.presentation.data.DataScreen
 import com.example.powerdriver.presentation.settings.SettingsScreen
 import com.example.powerdriver.presentation.profiles.ProfilesScreen
+import com.example.powerdriver.presentation.sensors.AllSensorsScreen
 import com.example.powerdriver.presentation.settings.ShiftSettingsScreen
 import com.example.powerdriver.presentation.track.TrackScreen
 import com.example.powerdriver.presentation.track.TripDetailScreen
@@ -32,6 +33,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val SHIFT_SETTINGS = "shift_settings"
     const val CAR_PROFILES = "car_profiles"
+    const val ALL_SENSORS = "all_sensors"
     const val TRIP_DETAIL = "trip_detail/{tripId}"
 
     fun tripDetail(tripId: Long) = "trip_detail/$tripId"
@@ -85,7 +87,16 @@ fun PowerDriverNavGraph(
             }
             composable(Routes.DATA) {
                 currentTab = NavTab.DATA
-                DataScreen()
+                DataScreen(
+                    onNavigateToAllSensors = {
+                        navController.navigate(Routes.ALL_SENSORS)
+                    },
+                )
+            }
+            composable(Routes.ALL_SENSORS) {
+                AllSensorsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
             }
             composable(Routes.TRACK) {
                 currentTab = NavTab.TRACK
