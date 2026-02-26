@@ -3,6 +3,8 @@ package com.example.powerdriver.data.obd
 import com.github.eltonvs.obd.command.ObdCommand
 import com.github.eltonvs.obd.command.ObdResponse
 import com.github.eltonvs.obd.connection.ObdDeviceConnection
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.InputStream
 import java.io.OutputStream
 import javax.inject.Inject
@@ -14,6 +16,7 @@ class ObdDataSource @Inject constructor(
 ) {
 
     private var connection: ObdDeviceConnection? = null
+    private val commandMutex = Mutex()
 
     @Volatile
     var isReady: Boolean = false
@@ -30,13 +33,17 @@ class ObdDataSource @Inject constructor(
     }
 
     suspend fun initialize() {
-        val conn = connection ?: throw IllegalStateException("Not attached to any stream")
-        elmInitializer.initialize(conn)
-        isReady = true
+        commandMutex.withLock {
+            val conn = connection ?: throw IllegalStateException("Not attached to any stream")
+            elmInitializer.initialize(conn)
+            isReady = true
+        }
     }
 
     suspend fun runCommand(command: ObdCommand): ObdResponse {
-        val conn = connection ?: throw IllegalStateException("Not attached to any stream")
-        return conn.run(command)
+        return commandMutex.withLock {
+            val conn = connection ?: throw IllegalStateException("Not attached to any stream")
+            conn.run(command)
+        }
     }
 }
