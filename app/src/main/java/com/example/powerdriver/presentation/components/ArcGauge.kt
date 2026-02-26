@@ -148,7 +148,7 @@ fun ArcGauge(
             Text(
                 text = "KM/H",
                 style = MaterialTheme.typography.labelLarge,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -156,7 +156,7 @@ fun ArcGauge(
             Text(
                 text = "RPM",
                 style = MaterialTheme.typography.labelLarge,
-                color = TextDisabled,
+                color = TextSecondary,
                 textAlign = TextAlign.Center,
             )
             Text(

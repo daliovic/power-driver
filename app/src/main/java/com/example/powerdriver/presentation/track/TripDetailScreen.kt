@@ -324,7 +324,7 @@ private fun DetailStatCard(
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary,
                 letterSpacing = 1.sp,
             )
@@ -438,13 +438,13 @@ private fun SpeedChart(
         ) {
             Text(
                 text = "0 km/h",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = TextSecondary.copy(alpha = 0.6f),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
             )
             Text(
                 text = "$maxSpeed km/h",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = TextSecondary.copy(alpha = 0.6f),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
             )
         }
     }

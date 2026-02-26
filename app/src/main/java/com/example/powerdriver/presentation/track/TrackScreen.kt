@@ -355,7 +355,7 @@ private fun LiveStat(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.labelSmall,
             color = TextSecondary,
             letterSpacing = 1.sp,
         )
@@ -439,17 +439,17 @@ private fun TripSummaryCard(
                 Text(
                     text = "%.1f km".format(trip.distanceKm),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = formatDuration(trip.durationMs),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "%.0f km/h avg".format(trip.avgSpeedKmh),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }

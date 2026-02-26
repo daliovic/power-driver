@@ -214,7 +214,7 @@ private fun MetricCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     letterSpacing = 1.sp,
                 )
             }
@@ -342,7 +342,7 @@ private fun StatCard(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.labelSmall,
             color = TextSecondary,
             letterSpacing = 1.sp,
         )

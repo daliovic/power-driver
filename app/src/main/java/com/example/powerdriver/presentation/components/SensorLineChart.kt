@@ -79,8 +79,8 @@ fun SensorLineChart(
                 labels.forEachIndexed { index, label ->
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = TextSecondary.copy(alpha = 0.5f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
                     )
                     if (index < labels.size - 1) {
                         androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
@@ -181,8 +181,8 @@ fun SensorLineChart(
             labels.forEachIndexed { index, label ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = TextSecondary.copy(alpha = 0.6f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
                 )
                 if (index < labels.size - 1) {
                     androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))

@@ -100,7 +100,7 @@ fun SensorCard(
                 Text(
                     text = " $unit",
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
