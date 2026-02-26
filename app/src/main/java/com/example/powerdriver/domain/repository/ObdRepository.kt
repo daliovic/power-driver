@@ -11,6 +11,7 @@ interface ObdRepository {
     fun observeRpm(): Flow<SensorReading>
     fun observeSpeed(): Flow<SensorReading>
     fun observeCoolantTemp(): Flow<SensorReading>
+    fun observeEngineLoad(): Flow<SensorReading>
     suspend fun connect(macAddress: String): Result<Unit>
     fun disconnect()
     fun getPairedAdapters(): List<AdapterInfo>

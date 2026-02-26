@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.powerdriver.di.IoDispatcher
 import com.example.powerdriver.domain.model.SensorReading
 import com.github.eltonvs.obd.command.ObdCommand
+import com.github.eltonvs.obd.command.engine.LoadCommand
 import com.github.eltonvs.obd.command.engine.RPMCommand
 import com.github.eltonvs.obd.command.engine.SpeedCommand
 import com.github.eltonvs.obd.command.temperature.EngineCoolantTemperatureCommand
@@ -33,6 +34,9 @@ class ObdPidPoller @Inject constructor(
 
     fun pollCoolantTemp(intervalMs: Long = 2000L): Flow<SensorReading> =
         pollSensor(EngineCoolantTemperatureCommand(), "05", intervalMs)
+
+    fun pollEngineLoad(intervalMs: Long = 500L): Flow<SensorReading> =
+        pollSensor(LoadCommand(), "04", intervalMs)
 
     private fun pollSensor(
         command: ObdCommand,

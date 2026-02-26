@@ -3,6 +3,8 @@ package com.example.powerdriver.presentation.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,10 +14,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -52,6 +57,7 @@ import com.example.powerdriver.ui.theme.DarkSurface
 import com.example.powerdriver.ui.theme.GaugeYellow
 import com.example.powerdriver.ui.theme.PowerDriverDimens
 import com.example.powerdriver.ui.theme.PowerDriverTheme
+import com.example.powerdriver.ui.theme.StatusConnected
 import com.example.powerdriver.ui.theme.TextSecondary
 
 @Composable
@@ -67,8 +73,8 @@ fun SettingsScreen(
         onNavigateBack = onNavigateBack,
         onAdapterSelected = viewModel::onAdapterSelected,
         onPollIntervalChanged = viewModel::onPollIntervalChanged,
-
         onDemoModeToggled = viewModel::onDemoModeToggled,
+        onToggleAdapterList = viewModel::onToggleAdapterList,
         onNavigateToShiftSettings = onNavigateToShiftSettings,
     )
 }
@@ -81,6 +87,7 @@ private fun SettingsContent(
     onAdapterSelected: (String) -> Unit,
     onPollIntervalChanged: (Long) -> Unit,
     onDemoModeToggled: (Boolean) -> Unit,
+    onToggleAdapterList: () -> Unit,
     onNavigateToShiftSettings: () -> Unit,
 ) {
     Column(
@@ -174,7 +181,7 @@ private fun SettingsContent(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // Adapter section
+            // Adapter section header
             item {
                 Text(
                     text = "BLUETOOTH ADAPTER",
@@ -184,47 +191,88 @@ private fun SettingsContent(
                 )
             }
 
-            if (uiState.pairedAdapters.isEmpty()) {
+            // Connected device card (shown when connected)
+            val isConnected = uiState.connectionState is ConnectionState.Connected
+            if (isConnected && uiState.connectedAdapterName != null) {
                 item {
-                    Text(
-                        text = "No paired Bluetooth devices found. Pair your ELM327 adapter in Android Bluetooth settings first.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(vertical = 8.dp),
+                    ConnectedAdapterCard(
+                        name = uiState.connectedAdapterName,
+                        address = uiState.selectedAdapterAddress ?: "",
                     )
+                    if (!uiState.isAdapterListExpanded) {
+                        Text(
+                            text = "Change adapter",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AccentBlue,
+                            modifier = Modifier
+                                .clickable(onClick = onToggleAdapterList)
+                                .padding(top = 8.dp, bottom = 4.dp),
+                        )
+                    }
                 }
             }
 
-            items(uiState.pairedAdapters) { adapter ->
-                val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(shape)
-                        .background(DarkSurface)
-                        .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
-                        .clickable { onAdapterSelected(adapter.macAddress) }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+            // Adapter list (expanded or when not connected)
+            if (uiState.isAdapterListExpanded || !isConnected) {
+                if (uiState.pairedAdapters.isEmpty()) {
+                    item {
                         Text(
-                            text = adapter.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = adapter.macAddress,
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "No paired Bluetooth devices found. Pair your ELM327 adapter in Android Bluetooth settings first.",
+                            style = MaterialTheme.typography.bodyLarge,
                             color = TextSecondary,
+                            modifier = Modifier.padding(vertical = 8.dp),
                         )
                     }
-                    RadioButton(
-                        selected = adapter.macAddress == uiState.selectedAdapterAddress,
-                        onClick = { onAdapterSelected(adapter.macAddress) },
-                        colors = RadioButtonDefaults.colors(selectedColor = AccentBlue),
-                    )
+                }
+
+                if (uiState.suggestedAdapters.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "SUGGESTED",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(uiState.suggestedAdapters) { adapter ->
+                        AdapterCard(
+                            adapter = adapter,
+                            isSelected = adapter.macAddress == uiState.selectedAdapterAddress,
+                            onSelect = onAdapterSelected,
+                        )
+                    }
+                }
+
+                if (uiState.otherAdapters.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "OTHER DEVICES",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(uiState.otherAdapters) { adapter ->
+                        AdapterCard(
+                            adapter = adapter,
+                            isSelected = adapter.macAddress == uiState.selectedAdapterAddress,
+                            onSelect = onAdapterSelected,
+                        )
+                    }
+                }
+
+                // Collapse button when connected and expanded
+                if (isConnected && uiState.isAdapterListExpanded) {
+                    item {
+                        Text(
+                            text = "Collapse",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AccentBlue,
+                            modifier = Modifier
+                                .clickable(onClick = onToggleAdapterList)
+                                .padding(top = 8.dp),
+                        )
+                    }
                 }
             }
 
@@ -303,15 +351,102 @@ private fun SettingsContent(
     }
 }
 
+@Composable
+private fun ConnectedAdapterCard(
+    name: String,
+    address: String,
+) {
+    val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(DarkSurface)
+            .border(PowerDriverDimens.cardBorderWidth, AccentBlue, shape)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = address,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSecondary,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(StatusConnected),
+            )
+            Text(
+                text = "Connected",
+                style = MaterialTheme.typography.labelMedium,
+                color = StatusConnected,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdapterCard(
+    adapter: AdapterInfo,
+    isSelected: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(shape)
+            .background(DarkSurface)
+            .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
+            .clickable { onSelect(adapter.macAddress) }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = adapter.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = adapter.macAddress,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSecondary,
+            )
+        }
+        RadioButton(
+            selected = isSelected,
+            onClick = { onSelect(adapter.macAddress) },
+            colors = RadioButtonDefaults.colors(selectedColor = AccentBlue),
+        )
+    }
+}
+
 @Preview(showBackground = true, widthDp = 400, heightDp = 800)
 @Composable
 private fun SettingsPreview() {
     PowerDriverTheme {
         SettingsContent(
             uiState = SettingsUiState(
-                pairedAdapters = listOf(
+                suggestedAdapters = listOf(
                     AdapterInfo("OBDII", "00:11:22:33:44:55"),
                     AdapterInfo("ELM327 v1.5", "AA:BB:CC:DD:EE:FF"),
+                ),
+                otherAdapters = listOf(
+                    AdapterInfo("JBL Speaker", "11:22:33:44:55:66"),
                 ),
                 selectedAdapterAddress = "00:11:22:33:44:55",
                 pollIntervalMs = 250L,
@@ -320,6 +455,7 @@ private fun SettingsPreview() {
             onAdapterSelected = {},
             onPollIntervalChanged = {},
             onDemoModeToggled = {},
+            onToggleAdapterList = {},
             onNavigateToShiftSettings = {},
         )
     }

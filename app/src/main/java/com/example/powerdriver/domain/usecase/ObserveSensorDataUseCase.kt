@@ -11,4 +11,5 @@ class ObserveSensorDataUseCase @Inject constructor(
     fun rpm(): Flow<SensorReading> = obdRepository.observeRpm()
     fun speed(): Flow<SensorReading> = obdRepository.observeSpeed()
     fun coolantTemp(): Flow<SensorReading> = obdRepository.observeCoolantTemp()
+    fun engineLoad(): Flow<SensorReading> = obdRepository.observeEngineLoad()
 }

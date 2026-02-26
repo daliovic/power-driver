@@ -106,10 +106,20 @@ class DashboardViewModel @Inject constructor(
                     }
                 }
             }
-            // Auto-connect to last adapter
-            val lastAdapter = settingsRepository.lastAdapterAddress.first()
-            if (lastAdapter != null) {
-                connectToAdapter(lastAdapter)
+            launch {
+                observeSensorData.engineLoad().collect { reading ->
+                    _uiState.update {
+                        it.copy(engineLoad = if (reading.isValid) reading.value.toInt() else null)
+                    }
+                }
+            }
+            // Auto-connect to last adapter (only if not already connected)
+            val currentState = obdRepository.connectionState.value
+            if (currentState is ConnectionState.Disconnected || currentState is ConnectionState.Error) {
+                val lastAdapter = settingsRepository.lastAdapterAddress.first()
+                if (lastAdapter != null) {
+                    connectToAdapter(lastAdapter)
+                }
             }
         }
     }

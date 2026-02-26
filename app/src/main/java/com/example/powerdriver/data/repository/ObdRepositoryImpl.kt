@@ -36,6 +36,8 @@ class ObdRepositoryImpl @Inject constructor(
 
     override fun observeCoolantTemp(): Flow<SensorReading> = obdPidPoller.pollCoolantTemp()
 
+    override fun observeEngineLoad(): Flow<SensorReading> = obdPidPoller.pollEngineLoad()
+
     override suspend fun connect(macAddress: String): Result<Unit> {
         val result = bluetoothConnectionManager.connect(macAddress)
         if (result.isSuccess) {

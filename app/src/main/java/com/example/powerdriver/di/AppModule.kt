@@ -5,13 +5,16 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
+import com.example.powerdriver.data.database.CarProfileDao
 import com.example.powerdriver.data.database.PowerDriverDatabase
 import com.example.powerdriver.data.database.TripDao
 import com.example.powerdriver.data.preferences.UserPreferencesDataStore
 import com.example.powerdriver.data.repository.ObdRepositoryImpl
+import com.example.powerdriver.data.repository.ProfileRepositoryImpl
 import com.example.powerdriver.data.repository.SettingsRepositoryImpl
 import com.example.powerdriver.data.repository.TripRepositoryImpl
 import com.example.powerdriver.domain.repository.ObdRepository
+import com.example.powerdriver.domain.repository.ProfileRepository
 import com.example.powerdriver.domain.repository.SettingsRepository
 import com.example.powerdriver.domain.repository.TripRepository
 import dagger.Binds
@@ -52,12 +55,19 @@ object AppModule {
             context,
             PowerDriverDatabase::class.java,
             "power_driver_db",
-        ).build()
+        )
+            .addMigrations(PowerDriverDatabase.MIGRATION_1_2)
+            .build()
     }
 
     @Provides
     fun provideTripDao(database: PowerDriverDatabase): TripDao {
         return database.tripDao()
+    }
+
+    @Provides
+    fun provideCarProfileDao(database: PowerDriverDatabase): CarProfileDao {
+        return database.carProfileDao()
     }
 }
 
@@ -76,4 +86,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindTripRepository(impl: TripRepositoryImpl): TripRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindProfileRepository(impl: ProfileRepositoryImpl): ProfileRepository
 }

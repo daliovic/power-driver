@@ -27,6 +27,7 @@ class UserPreferencesDataStore @Inject constructor(
         val REDLINE_RPM = intPreferencesKey("redline_rpm")
         val AUDIBLE_ALERT = booleanPreferencesKey("audible_shift_alert")
         val ALERT_VOLUME = floatPreferencesKey("alert_volume")
+        val ACTIVE_PROFILE_ID = longPreferencesKey("active_profile_id")
     }
 
     val lastAdapterAddress: Flow<String?> = dataStore.data.map { prefs ->
@@ -105,5 +106,13 @@ class UserPreferencesDataStore @Inject constructor(
 
     suspend fun saveAlertVolume(volume: Float) {
         dataStore.edit { prefs -> prefs[ALERT_VOLUME] = volume }
+    }
+
+    val activeProfileId: Flow<Long> = dataStore.data.map { prefs ->
+        prefs[ACTIVE_PROFILE_ID] ?: -1L
+    }
+
+    suspend fun saveActiveProfileId(id: Long) {
+        dataStore.edit { prefs -> prefs[ACTIVE_PROFILE_ID] = id }
     }
 }

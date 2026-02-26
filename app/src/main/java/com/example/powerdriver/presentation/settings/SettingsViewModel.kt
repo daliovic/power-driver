@@ -17,12 +17,17 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class SettingsUiState(
-    val pairedAdapters: List<AdapterInfo> = emptyList(),
+    val suggestedAdapters: List<AdapterInfo> = emptyList(),
+    val otherAdapters: List<AdapterInfo> = emptyList(),
     val selectedAdapterAddress: String? = null,
+    val connectedAdapterName: String? = null,
     val pollIntervalMs: Long = 250L,
     val connectionState: ConnectionState = ConnectionState.Disconnected,
     val isDemoMode: Boolean = false,
-)
+    val isAdapterListExpanded: Boolean = true,
+) {
+    val pairedAdapters: List<AdapterInfo> get() = suggestedAdapters + otherAdapters
+}
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -41,15 +46,19 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun loadSettings() {
+        val allAdapters = obdRepository.getPairedAdapters()
+        val (suggested, other) = allAdapters.partition { it.isSuggestedObdAdapter() }
         _uiState.update {
-            it.copy(pairedAdapters = obdRepository.getPairedAdapters())
+            it.copy(suggestedAdapters = suggested, otherAdapters = other)
         }
         viewModelScope.launch {
             val lastAdapter = settingsRepository.lastAdapterAddress.first()
             val pollInterval = settingsRepository.pollIntervalMs.first()
+            val connectedName = allAdapters.find { it.macAddress == lastAdapter }?.name
             _uiState.update {
                 it.copy(
                     selectedAdapterAddress = lastAdapter,
+                    connectedAdapterName = connectedName,
                     pollIntervalMs = pollInterval,
                 )
             }
@@ -59,7 +68,13 @@ class SettingsViewModel @Inject constructor(
     private fun collectConnectionState() {
         viewModelScope.launch {
             obdRepository.connectionState.collect { state ->
-                _uiState.update { it.copy(connectionState = state) }
+                _uiState.update { current ->
+                    val shouldCollapse = state is ConnectionState.Connected
+                    current.copy(
+                        connectionState = state,
+                        isAdapterListExpanded = if (shouldCollapse) false else current.isAdapterListExpanded,
+                    )
+                }
             }
         }
     }
@@ -81,10 +96,16 @@ class SettingsViewModel @Inject constructor(
     fun onAdapterSelected(macAddress: String) {
         viewModelScope.launch {
             settingsRepository.saveLastAdapter(macAddress)
-            _uiState.update { it.copy(selectedAdapterAddress = macAddress) }
-            // Immediately connect to the selected adapter
+            val name = _uiState.value.pairedAdapters.find { it.macAddress == macAddress }?.name
+            _uiState.update {
+                it.copy(selectedAdapterAddress = macAddress, connectedAdapterName = name)
+            }
             connectToAdapter(macAddress)
         }
+    }
+
+    fun onToggleAdapterList() {
+        _uiState.update { it.copy(isAdapterListExpanded = !it.isAdapterListExpanded) }
     }
 
     fun onPollIntervalChanged(intervalMs: Long) {
@@ -93,4 +114,13 @@ class SettingsViewModel @Inject constructor(
             _uiState.update { it.copy(pollIntervalMs = intervalMs) }
         }
     }
+}
+
+private val OBD_NAME_PATTERNS = listOf(
+    "elm", "obd", "v-link", "veepeak", "bafx", "vgate", "scantool", "lelink", "carista",
+)
+
+private fun AdapterInfo.isSuggestedObdAdapter(): Boolean {
+    val lower = name.lowercase()
+    return OBD_NAME_PATTERNS.any { lower.contains(it) }
 }

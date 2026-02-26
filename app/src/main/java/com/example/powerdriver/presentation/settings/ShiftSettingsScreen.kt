@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -66,6 +67,7 @@ import com.example.powerdriver.ui.theme.TextSecondary
 @Composable
 fun ShiftSettingsScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToProfiles: () -> Unit = {},
     viewModel: ShiftSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -73,6 +75,7 @@ fun ShiftSettingsScreen(
     ShiftSettingsContent(
         uiState = uiState,
         onNavigateBack = onNavigateBack,
+        onNavigateToProfiles = onNavigateToProfiles,
         onDrivingModeSelected = viewModel::onDrivingModeSelected,
         onUpshiftRpmChanged = viewModel::onUpshiftRpmChanged,
         onDownshiftRpmChanged = viewModel::onDownshiftRpmChanged,
@@ -88,6 +91,7 @@ fun ShiftSettingsScreen(
 private fun ShiftSettingsContent(
     uiState: ShiftSettingsUiState,
     onNavigateBack: () -> Unit,
+    onNavigateToProfiles: () -> Unit,
     onDrivingModeSelected: (DrivingMode) -> Unit,
     onUpshiftRpmChanged: (Int) -> Unit,
     onDownshiftRpmChanged: (Int) -> Unit,
@@ -125,7 +129,11 @@ private fun ShiftSettingsContent(
         ) {
             // Vehicle profile card
             item {
-                VehicleProfileCard(connectionState = uiState.connectionState)
+                VehicleProfileCard(
+                    profileName = uiState.activeProfileName,
+                    connectionState = uiState.connectionState,
+                    onClick = onNavigateToProfiles,
+                )
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
@@ -231,7 +239,11 @@ private fun SectionHeader(text: String) {
 }
 
 @Composable
-private fun VehicleProfileCard(connectionState: ConnectionState) {
+private fun VehicleProfileCard(
+    profileName: String?,
+    connectionState: ConnectionState,
+    onClick: () -> Unit,
+) {
     val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
     Row(
         modifier = Modifier
@@ -239,6 +251,7 @@ private fun VehicleProfileCard(connectionState: ConnectionState) {
             .clip(shape)
             .background(DarkSurface)
             .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
+            .clickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -265,7 +278,7 @@ private fun VehicleProfileCard(connectionState: ConnectionState) {
                 letterSpacing = 1.sp,
             )
             Text(
-                text = "Citroën C1 1.0L",
+                text = profileName ?: "No profile selected",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -279,6 +292,11 @@ private fun VehicleProfileCard(connectionState: ConnectionState) {
                 color = AccentBlue,
             )
         }
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = "Manage profiles",
+            tint = TextSecondary,
+        )
     }
 }
 
@@ -546,8 +564,10 @@ private fun ShiftSettingsPreview() {
         ShiftSettingsContent(
             uiState = ShiftSettingsUiState(
                 connectionState = ConnectionState.Connected("DEMO"),
+                activeProfileName = "Citroën C1 1.0L",
             ),
             onNavigateBack = {},
+            onNavigateToProfiles = {},
             onDrivingModeSelected = {},
             onUpshiftRpmChanged = {},
             onDownshiftRpmChanged = {},

@@ -12,6 +12,7 @@ interface SettingsRepository {
     val redlineRpm: Flow<Int>
     val audibleAlert: Flow<Boolean>
     val alertVolume: Flow<Float>
+    val activeProfileId: Flow<Long>
     suspend fun saveLastAdapter(macAddress: String)
     suspend fun savePollInterval(intervalMs: Long)
     suspend fun saveDemoMode(enabled: Boolean)
@@ -21,4 +22,5 @@ interface SettingsRepository {
     suspend fun saveRedlineRpm(rpm: Int)
     suspend fun saveAudibleAlert(enabled: Boolean)
     suspend fun saveAlertVolume(volume: Float)
+    suspend fun saveActiveProfileId(id: Long)
 }

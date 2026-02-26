@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.powerdriver.domain.model.ConnectionState
 import com.example.powerdriver.domain.model.DrivingMode
 import com.example.powerdriver.domain.repository.ObdRepository
+import com.example.powerdriver.domain.repository.ProfileRepository
 import com.example.powerdriver.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ data class ShiftSettingsUiState(
     val audibleAlert: Boolean = true,
     val alertVolume: Float = 0.75f,
     val connectionState: ConnectionState = ConnectionState.Disconnected,
+    val activeProfileName: String? = null,
 )
 
 // Default RPM thresholds per driving mode
@@ -36,14 +38,17 @@ private val defaultThresholds = mapOf(
 class ShiftSettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val obdRepository: ObdRepository,
+    private val profileRepository: ProfileRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ShiftSettingsUiState())
     val uiState: StateFlow<ShiftSettingsUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch { profileRepository.ensureDefaultProfile() }
         loadSettings()
         collectConnectionState()
+        collectActiveProfile()
     }
 
     private fun loadSettings() {
@@ -51,18 +56,12 @@ class ShiftSettingsViewModel @Inject constructor(
             val mode = DrivingMode.entries.find {
                 it.label == settingsRepository.drivingMode.first()
             } ?: DrivingMode.Normal
-            val upshift = settingsRepository.upshiftRpm.first()
-            val downshift = settingsRepository.downshiftRpm.first()
-            val redline = settingsRepository.redlineRpm.first()
             val audible = settingsRepository.audibleAlert.first()
             val volume = settingsRepository.alertVolume.first()
 
             _uiState.update {
                 it.copy(
                     drivingMode = mode,
-                    upshiftRpm = upshift,
-                    downshiftRpm = downshift,
-                    redlineRpm = redline,
                     audibleAlert = audible,
                     alertVolume = volume,
                 )
@@ -78,6 +77,38 @@ class ShiftSettingsViewModel @Inject constructor(
         }
     }
 
+    private fun collectActiveProfile() {
+        viewModelScope.launch {
+            profileRepository.activeProfile.collect { profile ->
+                if (profile != null) {
+                    _uiState.update {
+                        it.copy(
+                            activeProfileName = profile.name,
+                            upshiftRpm = profile.upshiftRpm,
+                            downshiftRpm = profile.downshiftRpm,
+                            redlineRpm = profile.redlineRpm,
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(activeProfileName = null) }
+                }
+            }
+        }
+    }
+
+    private fun saveThresholdsToProfile() {
+        viewModelScope.launch {
+            val profile = profileRepository.activeProfile.first() ?: return@launch
+            profileRepository.updateProfile(
+                profile.copy(
+                    upshiftRpm = _uiState.value.upshiftRpm,
+                    downshiftRpm = _uiState.value.downshiftRpm,
+                    redlineRpm = _uiState.value.redlineRpm,
+                )
+            )
+        }
+    }
+
     fun onDrivingModeSelected(mode: DrivingMode) {
         val (upshift, downshift, redline) = defaultThresholds[mode]!!
         _uiState.update {
@@ -90,25 +121,23 @@ class ShiftSettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             settingsRepository.saveDrivingMode(mode.label)
-            settingsRepository.saveUpshiftRpm(upshift)
-            settingsRepository.saveDownshiftRpm(downshift)
-            settingsRepository.saveRedlineRpm(redline)
         }
+        saveThresholdsToProfile()
     }
 
     fun onUpshiftRpmChanged(rpm: Int) {
         _uiState.update { it.copy(upshiftRpm = rpm) }
-        viewModelScope.launch { settingsRepository.saveUpshiftRpm(rpm) }
+        saveThresholdsToProfile()
     }
 
     fun onDownshiftRpmChanged(rpm: Int) {
         _uiState.update { it.copy(downshiftRpm = rpm) }
-        viewModelScope.launch { settingsRepository.saveDownshiftRpm(rpm) }
+        saveThresholdsToProfile()
     }
 
     fun onRedlineRpmChanged(rpm: Int) {
         _uiState.update { it.copy(redlineRpm = rpm) }
-        viewModelScope.launch { settingsRepository.saveRedlineRpm(rpm) }
+        saveThresholdsToProfile()
     }
 
     fun onAudibleAlertToggled(enabled: Boolean) {
@@ -127,10 +156,6 @@ class ShiftSettingsViewModel @Inject constructor(
         _uiState.update {
             it.copy(upshiftRpm = upshift, downshiftRpm = downshift, redlineRpm = redline)
         }
-        viewModelScope.launch {
-            settingsRepository.saveUpshiftRpm(upshift)
-            settingsRepository.saveDownshiftRpm(downshift)
-            settingsRepository.saveRedlineRpm(redline)
-        }
+        saveThresholdsToProfile()
     }
 }
