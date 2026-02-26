@@ -1,5 +1,6 @@
 package com.example.powerdriver.data.obd
 
+import android.util.Log
 import com.example.powerdriver.domain.model.SensorReading
 import com.github.eltonvs.obd.command.ObdCommand
 import com.github.eltonvs.obd.command.engine.RPMCommand
@@ -12,6 +13,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val TAG = "ObdPidPoller"
 
 @Singleton
 class ObdPidPoller @Inject constructor(
@@ -34,10 +37,11 @@ class ObdPidPoller @Inject constructor(
     ): Flow<SensorReading> = flow {
         while (currentCoroutineContext().isActive) {
             val reading = try {
-                if (!obdDataSource.isAttached) {
+                if (!obdDataSource.isReady) {
                     SensorReading(pid = pid, value = Float.NaN, unit = "", timestamp = System.currentTimeMillis())
                 } else {
                     val response = obdDataSource.runCommand(command)
+                    Log.d(TAG, "PID $pid raw='${response.rawResponse}' value='${response.value}' unit='${response.unit}'")
                     SensorReading(
                         pid = pid,
                         value = response.value.toFloatOrNull() ?: Float.NaN,
@@ -46,6 +50,7 @@ class ObdPidPoller @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
+                Log.e(TAG, "PID $pid error: ${e.javaClass.simpleName}: ${e.message}")
                 SensorReading(pid = pid, value = Float.NaN, unit = "", timestamp = System.currentTimeMillis())
             }
             emit(reading)

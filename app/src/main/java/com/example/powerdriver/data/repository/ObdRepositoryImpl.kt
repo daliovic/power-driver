@@ -4,6 +4,7 @@ import com.example.powerdriver.data.bluetooth.BluetoothConnectionManager
 import com.example.powerdriver.data.bluetooth.RfcommConnector
 import com.example.powerdriver.data.obd.ObdDataSource
 import com.example.powerdriver.data.obd.ObdPidPoller
+import android.util.Log
 import com.example.powerdriver.domain.model.AdapterInfo
 import com.example.powerdriver.domain.model.ConnectionState
 import com.example.powerdriver.domain.model.SensorReading
@@ -12,7 +13,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,7 +46,8 @@ class ObdRepositoryImpl @Inject constructor(
                 try {
                     obdDataSource.initialize()
                 } catch (e: Exception) {
-                    return Result.failure(e)
+                    // Init failure is non-fatal — adapter may still respond to PIDs
+                    Log.w("ObdRepository", "ELM init failed, continuing: ${e.message}")
                 }
             }
             bluetoothConnectionManager.enableAutoReconnect(scope)

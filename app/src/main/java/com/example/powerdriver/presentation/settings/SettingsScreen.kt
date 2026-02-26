@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.powerdriver.domain.model.AdapterInfo
+import com.example.powerdriver.domain.model.ConnectionState
+import com.example.powerdriver.presentation.components.ConnectionStatusIndicator
 import com.example.powerdriver.ui.theme.AccentBlue
 import com.example.powerdriver.ui.theme.DarkBackground
 import com.example.powerdriver.ui.theme.DarkSurface
@@ -96,6 +98,27 @@ private fun SettingsContent(
         LazyColumn(
             modifier = Modifier.padding(horizontal = 16.dp),
         ) {
+            // Connection status
+            item {
+                ConnectionStatusIndicator(
+                    state = uiState.connectionState,
+                    onClick = {},
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+
+            // Error message
+            if (uiState.connectionState is ConnectionState.Error) {
+                item {
+                    Text(
+                        text = (uiState.connectionState as ConnectionState.Error).message,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            }
+
             // Adapter section
             item {
                 Text(

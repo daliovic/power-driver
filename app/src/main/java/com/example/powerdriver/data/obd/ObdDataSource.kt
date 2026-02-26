@@ -15,19 +15,24 @@ class ObdDataSource @Inject constructor(
 
     private var connection: ObdDeviceConnection? = null
 
+    @Volatile
+    var isReady: Boolean = false
+        private set
+
     fun attach(inputStream: InputStream, outputStream: OutputStream) {
         connection = ObdDeviceConnection(inputStream, outputStream)
+        isReady = false
     }
 
     fun detach() {
+        isReady = false
         connection = null
     }
-
-    val isAttached: Boolean get() = connection != null
 
     suspend fun initialize() {
         val conn = connection ?: throw IllegalStateException("Not attached to any stream")
         elmInitializer.initialize(conn)
+        isReady = true
     }
 
     suspend fun runCommand(command: ObdCommand): ObdResponse {

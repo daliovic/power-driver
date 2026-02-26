@@ -3,8 +3,10 @@ package com.example.powerdriver.presentation.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.powerdriver.domain.model.AdapterInfo
+import com.example.powerdriver.domain.model.ConnectionState
 import com.example.powerdriver.domain.repository.ObdRepository
 import com.example.powerdriver.domain.repository.SettingsRepository
+import com.example.powerdriver.domain.usecase.ConnectToAdapterUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,12 +20,14 @@ data class SettingsUiState(
     val pairedAdapters: List<AdapterInfo> = emptyList(),
     val selectedAdapterAddress: String? = null,
     val pollIntervalMs: Long = 250L,
+    val connectionState: ConnectionState = ConnectionState.Disconnected,
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val obdRepository: ObdRepository,
     private val settingsRepository: SettingsRepository,
+    private val connectToAdapter: ConnectToAdapterUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -31,6 +35,7 @@ class SettingsViewModel @Inject constructor(
 
     init {
         loadSettings()
+        collectConnectionState()
     }
 
     private fun loadSettings() {
@@ -49,10 +54,20 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    private fun collectConnectionState() {
+        viewModelScope.launch {
+            obdRepository.connectionState.collect { state ->
+                _uiState.update { it.copy(connectionState = state) }
+            }
+        }
+    }
+
     fun onAdapterSelected(macAddress: String) {
         viewModelScope.launch {
             settingsRepository.saveLastAdapter(macAddress)
             _uiState.update { it.copy(selectedAdapterAddress = macAddress) }
+            // Immediately connect to the selected adapter
+            connectToAdapter(macAddress)
         }
     }
 
