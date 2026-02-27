@@ -175,8 +175,10 @@ class DashboardViewModel @Inject constructor(
             while (true) {
                 val elapsed = (System.currentTimeMillis() - startTime) / 1000.0
                 val speedWave = sin(2 * Math.PI * elapsed / 15.0)
-                val speed = (110 + 50 * speedWave).toInt()
-                val rpm = (3500 + 2000 * speedWave).toInt()
+                val speed = (60 + 40 * speedWave).toInt().coerceAtLeast(5)
+                // Derive RPM from speed using the gear ratio the car would be in
+                val gear = detectGear(2000, speed) ?: 3
+                val rpm = (speed * NOMINAL_RATIO[gear - 1]).toInt()
                 val coolant = (70f + 20f * (1f - Math.exp(-elapsed / 15.0)).toFloat())
                     .coerceAtMost(92f)
                 val load = (45 + 25 * speedWave).toInt()
@@ -255,13 +257,44 @@ class DashboardViewModel @Inject constructor(
             DrivingMode.Sport to Triple(4000, 2000, 6500),
         )
 
-        fun estimateGear(speedKmh: Int): Int = when {
-            speedKmh < 15 -> 1
-            speedKmh < 30 -> 2
-            speedKmh < 50 -> 3
-            speedKmh < 80 -> 4
-            speedKmh < 120 -> 5
-            else -> 6
+        // Citroën C1 1.0 C550 gear ratios × final drive (3.944)
+        // Overall ratios: 1st=13.981, 2nd=7.545, 3rd=5.167, 4th=3.838, 5th=3.171
+        // RPM÷Speed thresholds (midpoints between adjacent gear ratios)
+        private val GEAR_RATIO_THRESHOLDS = listOf(
+            102.5, // above → 1st (~133)
+             60.5, // above → 2nd (~72)
+             42.9, // above → 3rd (~49)
+             33.4, // above → 4th (~37)
+                   // below → 5th (~30)
+        )
+
+        // Overall ratios per gear (used to predict RPM after shift)
+        // RPM = Speed × overallRatio × 1000 / (tyrCirc_m × 60)
+        // With tyrCirc=1.75m: factor = overallRatio × 1000 / (1.75 × 60) = overallRatio × 9.524
+        // Simplified: predictedRpm = speed × overallRatio / 0.105
+        // Or more directly: ratio ≈ RPM/Speed, so nextGearRpm = speed × nominalRatio[nextGear]
+        internal val NOMINAL_RATIO = listOf(
+            133.0, // gear 1
+             72.0, // gear 2
+             49.0, // gear 3
+             37.0, // gear 4
+             30.0, // gear 5
+        )
+
+        internal const val LUGGING_RPM = 1500
+        private const val MIN_SPEED_FOR_GEAR = 3
+        private const val MIN_RPM_FOR_GEAR = 600
+
+        fun detectGear(rpm: Int, speedKmh: Int): Int? {
+            if (speedKmh < MIN_SPEED_FOR_GEAR || rpm < MIN_RPM_FOR_GEAR) return null
+            val ratio = rpm.toDouble() / speedKmh
+            return when {
+                ratio > GEAR_RATIO_THRESHOLDS[0] -> 1
+                ratio > GEAR_RATIO_THRESHOLDS[1] -> 2
+                ratio > GEAR_RATIO_THRESHOLDS[2] -> 3
+                ratio > GEAR_RATIO_THRESHOLDS[3] -> 4
+                else -> 5
+            }
         }
     }
 }
@@ -269,12 +302,20 @@ class DashboardViewModel @Inject constructor(
 private fun DashboardUiState.withGearEstimation(): DashboardUiState {
     val spd = speed ?: return copy(currentGear = null, suggestedGear = null)
     val currentRpm = rpm ?: return copy(currentGear = null, suggestedGear = null)
-    if (spd < 5) return copy(currentGear = null, suggestedGear = null)
 
-    val gear = DashboardViewModel.estimateGear(spd)
+    val gear = DashboardViewModel.detectGear(currentRpm, spd)
+        ?: return copy(currentGear = null, suggestedGear = null)
+
     val suggested = when {
-        currentRpm > upshiftRpm && gear < 6 -> gear + 1
-        currentRpm < downshiftRpm && gear > 1 -> gear - 1
+        // Upshift: RPM above threshold and not already in top gear
+        currentRpm > upshiftRpm && gear < 5 -> {
+            val nextGear = gear + 1
+            // Predict RPM in next gear; only suggest if we won't lug
+            val nextRpm = spd * DashboardViewModel.NOMINAL_RATIO[nextGear - 1]
+            if (nextRpm >= DashboardViewModel.LUGGING_RPM) nextGear else null
+        }
+        // Downshift: RPM below lugging threshold while moving
+        currentRpm < downshiftRpm && gear > 1 && spd > 5 -> gear - 1
         else -> null
     }
     return copy(currentGear = gear, suggestedGear = suggested)
