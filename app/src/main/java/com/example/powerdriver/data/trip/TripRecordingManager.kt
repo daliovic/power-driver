@@ -1,5 +1,6 @@
 package com.example.powerdriver.data.trip
 
+import android.util.Log
 import com.example.powerdriver.data.location.LocationDataSource
 import com.example.powerdriver.data.location.LocationUpdate
 import com.example.powerdriver.di.IoDispatcher
@@ -255,11 +256,12 @@ class TripRecordingManager @Inject constructor(
         timerJob = scope.launch {
             while (true) {
                 delay(1000L)
-                val current = _recordingState.value
-                if (current is RecordingState.Recording) {
-                    _recordingState.value = current.copy(
-                        elapsedMs = System.currentTimeMillis() - recordingStartMs,
-                    )
+                _recordingState.update { current ->
+                    if (current is RecordingState.Recording) {
+                        current.copy(
+                            elapsedMs = System.currentTimeMillis() - recordingStartMs,
+                        )
+                    } else current
                 }
             }
         }
@@ -267,6 +269,7 @@ class TripRecordingManager @Inject constructor(
 
     private fun startRealRecording(tripId: Long) {
         recordingJob = scope.launch {
+            try {
             locationDataSource.observeLocation(intervalMs = 1000L).collect { loc ->
                 val speedKmh = loc.speedMps * 3.6f
 
@@ -319,6 +322,11 @@ class TripRecordingManager @Inject constructor(
                         )
                     } else current
                 }
+            }
+            } catch (e: SecurityException) {
+                Log.e("TripRecording", "Location permission not granted", e)
+            } catch (e: Exception) {
+                Log.e("TripRecording", "Real recording failed", e)
             }
         }
     }

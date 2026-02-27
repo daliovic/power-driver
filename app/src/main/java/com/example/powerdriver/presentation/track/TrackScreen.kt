@@ -40,8 +40,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,9 +82,33 @@ fun TrackScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    var locationGranted by remember { mutableStateOf(false) }
+    var pendingStart by remember { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        locationGranted = granted
+        if (granted && pendingStart) {
+            pendingStart = false
+            viewModel.startRecording()
+        }
+    }
+
+    // Request location permission eagerly so the grant dialog isn't delayed
+    LaunchedEffect(Unit) {
+        permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+
     TrackContent(
         uiState = uiState,
-        onStartRecording = viewModel::startRecording,
+        onStartRecording = {
+            if (uiState.isDemoMode || locationGranted) {
+                viewModel.startRecording()
+            } else {
+                pendingStart = true
+                permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        },
         onStopRecording = viewModel::stopRecording,
         onDeleteTrip = viewModel::deleteTrip,
         onTripClick = onNavigateToTripDetail,
