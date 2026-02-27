@@ -24,6 +24,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override val audibleAlert: Flow<Boolean> = preferencesDataStore.audibleAlert
     override val alertVolume: Flow<Float> = preferencesDataStore.alertVolume
     override val activeProfileId: Flow<Long> = preferencesDataStore.activeProfileId
+    override val autoRecord: Flow<Boolean> = preferencesDataStore.autoRecord
 
     override suspend fun saveLastAdapter(macAddress: String) {
         preferencesDataStore.saveLastAdapter(macAddress)
@@ -63,5 +64,9 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun saveActiveProfileId(id: Long) {
         preferencesDataStore.saveActiveProfileId(id)
+    }
+
+    override suspend fun saveAutoRecord(enabled: Boolean) {
+        preferencesDataStore.saveAutoRecord(enabled)
     }
 }

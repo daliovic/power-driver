@@ -56,7 +56,10 @@ object AppModule {
             PowerDriverDatabase::class.java,
             "power_driver_db",
         )
-            .addMigrations(PowerDriverDatabase.MIGRATION_1_2)
+            .addMigrations(
+                PowerDriverDatabase.MIGRATION_1_2,
+                PowerDriverDatabase.MIGRATION_2_3,
+            )
             .build()
     }
 

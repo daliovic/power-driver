@@ -13,6 +13,7 @@ interface SettingsRepository {
     val audibleAlert: Flow<Boolean>
     val alertVolume: Flow<Float>
     val activeProfileId: Flow<Long>
+    val autoRecord: Flow<Boolean>
     suspend fun saveLastAdapter(macAddress: String)
     suspend fun savePollInterval(intervalMs: Long)
     suspend fun saveDemoMode(enabled: Boolean)
@@ -23,4 +24,5 @@ interface SettingsRepository {
     suspend fun saveAudibleAlert(enabled: Boolean)
     suspend fun saveAlertVolume(volume: Float)
     suspend fun saveActiveProfileId(id: Long)
+    suspend fun saveAutoRecord(enabled: Boolean)
 }

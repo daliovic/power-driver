@@ -3,9 +3,11 @@ package com.example.powerdriver.presentation.dashboard
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.powerdriver.domain.model.ConnectionState
+import com.example.powerdriver.domain.model.DrivingMode
 import com.example.powerdriver.domain.usecase.ConnectToAdapterUseCase
 import com.example.powerdriver.domain.usecase.ObserveSensorDataUseCase
 import com.example.powerdriver.domain.repository.ObdRepository
+import com.example.powerdriver.domain.repository.ProfileRepository
 import com.example.powerdriver.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -31,6 +33,9 @@ data class DashboardUiState(
     val ecuResponding: Boolean = false,
     val coolantWarning: Boolean = false,
     val isDemoMode: Boolean = false,
+    val drivingMode: DrivingMode = DrivingMode.Normal,
+    val upshiftRpm: Int = 3200,
+    val downshiftRpm: Int = 1500,
 )
 
 @HiltViewModel
@@ -39,6 +44,7 @@ class DashboardViewModel @Inject constructor(
     private val connectToAdapter: ConnectToAdapterUseCase,
     private val obdRepository: ObdRepository,
     private val settingsRepository: SettingsRepository,
+    private val profileRepository: ProfileRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DashboardUiState())
@@ -49,6 +55,8 @@ class DashboardViewModel @Inject constructor(
 
     init {
         observeDemoMode()
+        observeDrivingMode()
+        observeActiveProfile()
     }
 
     private fun observeDemoMode() {
@@ -66,6 +74,30 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    private fun observeDrivingMode() {
+        viewModelScope.launch {
+            settingsRepository.drivingMode.collect { modeLabel ->
+                val mode = DrivingMode.entries.find { it.label == modeLabel } ?: DrivingMode.Normal
+                _uiState.update { it.copy(drivingMode = mode) }
+            }
+        }
+    }
+
+    private fun observeActiveProfile() {
+        viewModelScope.launch {
+            profileRepository.activeProfile.collect { profile ->
+                if (profile != null) {
+                    _uiState.update {
+                        it.copy(
+                            upshiftRpm = profile.upshiftRpm,
+                            downshiftRpm = profile.downshiftRpm,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun startRealData() {
         realDataJob = viewModelScope.launch {
             launch {
@@ -77,10 +109,11 @@ class DashboardViewModel @Inject constructor(
                 observeSensorData.rpm().collect { reading ->
                     val valid = reading.isValid
                     _uiState.update {
+                        val newRpm = if (valid) reading.value.toInt() else null
                         it.copy(
-                            rpm = if (valid) reading.value.toInt() else null,
+                            rpm = newRpm,
                             ecuResponding = valid || it.speed != null,
-                        )
+                        ).withGearEstimation()
                     }
                 }
             }
@@ -88,10 +121,11 @@ class DashboardViewModel @Inject constructor(
                 observeSensorData.speed().collect { reading ->
                     val valid = reading.isValid
                     _uiState.update {
+                        val newSpeed = if (valid) reading.value.toInt() else null
                         it.copy(
-                            speed = if (valid) reading.value.toInt() else null,
+                            speed = newSpeed,
                             ecuResponding = valid || it.rpm != null,
-                        )
+                        ).withGearEstimation()
                     }
                 }
             }
@@ -140,31 +174,12 @@ class DashboardViewModel @Inject constructor(
             val startTime = System.currentTimeMillis()
             while (true) {
                 val elapsed = (System.currentTimeMillis() - startTime) / 1000.0
-                // Speed: sine wave oscillating 60–160 km/h, ~15s period
                 val speedWave = sin(2 * Math.PI * elapsed / 15.0)
                 val speed = (110 + 50 * speedWave).toInt()
-                // RPM: correlated with speed, ~1500–5500
                 val rpm = (3500 + 2000 * speedWave).toInt()
-                // Coolant: rises from 70 → 90 over ~30s then stabilizes
                 val coolant = (70f + 20f * (1f - Math.exp(-elapsed / 15.0)).toFloat())
                     .coerceAtMost(92f)
-
-                // Engine load: varies with speed, 20–70%
                 val load = (45 + 25 * speedWave).toInt()
-                // Gear estimation: based on speed ranges
-                val gear = when {
-                    speed < 20 -> 1
-                    speed < 40 -> 2
-                    speed < 70 -> 3
-                    speed < 100 -> 4
-                    else -> 5
-                }
-                // Suggest upshift when RPM > 3200 and not in top gear
-                val suggested = when {
-                    rpm > 3200 && gear < 5 -> gear + 1
-                    rpm < 1500 && gear > 1 -> gear - 1
-                    else -> null
-                }
 
                 _uiState.update {
                     it.copy(
@@ -173,9 +188,7 @@ class DashboardViewModel @Inject constructor(
                         coolantTemp = coolant,
                         coolantWarning = coolant > 100f,
                         engineLoad = load,
-                        currentGear = gear,
-                        suggestedGear = suggested,
-                    )
+                    ).withGearEstimation()
                 }
                 delay(500L)
             }
@@ -193,6 +206,27 @@ class DashboardViewModel @Inject constructor(
                 connectionState = ConnectionState.Disconnected,
                 ecuResponding = false,
                 coolantWarning = false,
+                currentGear = null,
+                suggestedGear = null,
+            )
+        }
+    }
+
+    fun onCycleDrivingMode() {
+        val modes = DrivingMode.entries
+        val current = _uiState.value.drivingMode
+        val next = modes[(current.ordinal + 1) % modes.size]
+        viewModelScope.launch {
+            settingsRepository.saveDrivingMode(next.label)
+            // Apply default thresholds for the new mode
+            val (upshift, downshift, redline) = DEFAULT_THRESHOLDS[next]!!
+            val profile = profileRepository.activeProfile.first() ?: return@launch
+            profileRepository.updateProfile(
+                profile.copy(
+                    upshiftRpm = upshift,
+                    downshiftRpm = downshift,
+                    redlineRpm = redline,
+                )
             )
         }
     }
@@ -213,4 +247,35 @@ class DashboardViewModel @Inject constructor(
     fun onDisconnectClick() {
         obdRepository.disconnect()
     }
+
+    companion object {
+        private val DEFAULT_THRESHOLDS = mapOf(
+            DrivingMode.Eco to Triple(2000, 1200, 6500),
+            DrivingMode.Normal to Triple(3200, 1500, 6500),
+            DrivingMode.Sport to Triple(4000, 2000, 6500),
+        )
+
+        fun estimateGear(speedKmh: Int): Int = when {
+            speedKmh < 15 -> 1
+            speedKmh < 30 -> 2
+            speedKmh < 50 -> 3
+            speedKmh < 80 -> 4
+            speedKmh < 120 -> 5
+            else -> 6
+        }
+    }
+}
+
+private fun DashboardUiState.withGearEstimation(): DashboardUiState {
+    val spd = speed ?: return copy(currentGear = null, suggestedGear = null)
+    val currentRpm = rpm ?: return copy(currentGear = null, suggestedGear = null)
+    if (spd < 5) return copy(currentGear = null, suggestedGear = null)
+
+    val gear = DashboardViewModel.estimateGear(spd)
+    val suggested = when {
+        currentRpm > upshiftRpm && gear < 6 -> gear + 1
+        currentRpm < downshiftRpm && gear > 1 -> gear - 1
+        else -> null
+    }
+    return copy(currentGear = gear, suggestedGear = suggested)
 }

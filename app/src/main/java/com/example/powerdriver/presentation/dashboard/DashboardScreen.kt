@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.powerdriver.domain.model.ConnectionState
+import com.example.powerdriver.domain.model.DrivingMode
 import com.example.powerdriver.presentation.components.ConnectionStatusIndicator
 import com.example.powerdriver.presentation.components.DrivingModeChip
 import com.example.powerdriver.presentation.components.GaugeGrid
@@ -66,21 +67,26 @@ fun DashboardScreen(
 
     val context = LocalContext.current
 
+    // Show error toast immediately when connection enters Error state
+    val connectionState = uiState.connectionState
+    LaunchedEffect(connectionState) {
+        if (connectionState is ConnectionState.Error) {
+            Toast.makeText(context, connectionState.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
     DashboardContent(
         uiState = uiState,
         onStatusClick = {
             val state = uiState.connectionState
-            if (state is ConnectionState.Error) {
-                Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
-                viewModel.onRetryConnection()
-            } else if (state is ConnectionState.Disconnected) {
-                viewModel.onRetryConnection()
-                Toast.makeText(context, "Reconnecting...", Toast.LENGTH_SHORT).show()
-            } else {
-                onNavigateToSettings()
+            if (state is ConnectionState.Connecting || state is ConnectionState.Initializing) return@DashboardContent
+            viewModel.onRetryConnection()
+            if (state !is ConnectionState.Error) {
+                Toast.makeText(context, "Reconnecting…", Toast.LENGTH_SHORT).show()
             }
         },
         onSettingsClick = onNavigateToSettings,
+        onCycleDrivingMode = viewModel::onCycleDrivingMode,
     )
 }
 
@@ -89,6 +95,7 @@ private fun DashboardContent(
     uiState: DashboardUiState,
     onStatusClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onCycleDrivingMode: () -> Unit = {},
 ) {
     Box(
         modifier = Modifier
@@ -126,7 +133,9 @@ private fun DashboardContent(
                     modifier = Modifier.align(Alignment.CenterStart),
                 )
                 DrivingModeChip(
+                    drivingMode = uiState.drivingMode,
                     isDemoMode = uiState.isDemoMode,
+                    onClick = onCycleDrivingMode,
                     modifier = Modifier.align(Alignment.Center),
                 )
                 IconButton(

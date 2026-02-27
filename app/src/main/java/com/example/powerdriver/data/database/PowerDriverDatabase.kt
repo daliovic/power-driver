@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [TripEntity::class, TripPointEntity::class, CarProfileEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class PowerDriverDatabase : RoomDatabase() {
@@ -28,6 +28,29 @@ abstract class PowerDriverDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val columns = listOf(
+                    "throttlePosition" to "REAL NOT NULL DEFAULT 0",
+                    "massAirFlow" to "REAL NOT NULL DEFAULT 0",
+                    "absoluteLoad" to "REAL NOT NULL DEFAULT 0",
+                    "oilTemp" to "REAL NOT NULL DEFAULT 0",
+                    "intakeAirTemp" to "REAL NOT NULL DEFAULT 0",
+                    "ambientAirTemp" to "REAL NOT NULL DEFAULT 0",
+                    "intakeManifoldPressure" to "REAL NOT NULL DEFAULT 0",
+                    "barometricPressure" to "REAL NOT NULL DEFAULT 0",
+                    "fuelPressure" to "REAL NOT NULL DEFAULT 0",
+                    "fuelLevel" to "REAL NOT NULL DEFAULT 0",
+                    "fuelRate" to "REAL NOT NULL DEFAULT 0",
+                    "timingAdvance" to "REAL NOT NULL DEFAULT 0",
+                    "moduleVoltage" to "REAL NOT NULL DEFAULT 0",
+                )
+                for ((name, type) in columns) {
+                    db.execSQL("ALTER TABLE trip_points ADD COLUMN $name $type")
+                }
             }
         }
     }

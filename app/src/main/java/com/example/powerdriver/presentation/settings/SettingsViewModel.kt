@@ -25,6 +25,7 @@ data class SettingsUiState(
     val connectionState: ConnectionState = ConnectionState.Disconnected,
     val isDemoMode: Boolean = false,
     val isAdapterListExpanded: Boolean = true,
+    val isAutoRecord: Boolean = false,
 ) {
     val pairedAdapters: List<AdapterInfo> get() = suggestedAdapters + otherAdapters
 }
@@ -43,6 +44,7 @@ class SettingsViewModel @Inject constructor(
         loadSettings()
         collectConnectionState()
         collectDemoMode()
+        collectAutoRecord()
     }
 
     private fun loadSettings() {
@@ -84,6 +86,20 @@ class SettingsViewModel @Inject constructor(
             settingsRepository.demoMode.collect { enabled ->
                 _uiState.update { it.copy(isDemoMode = enabled) }
             }
+        }
+    }
+
+    private fun collectAutoRecord() {
+        viewModelScope.launch {
+            settingsRepository.autoRecord.collect { enabled ->
+                _uiState.update { it.copy(isAutoRecord = enabled) }
+            }
+        }
+    }
+
+    fun onAutoRecordToggled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.saveAutoRecord(enabled)
         }
     }
 

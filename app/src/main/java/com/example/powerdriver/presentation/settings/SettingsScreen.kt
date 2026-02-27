@@ -74,6 +74,7 @@ fun SettingsScreen(
         onAdapterSelected = viewModel::onAdapterSelected,
         onPollIntervalChanged = viewModel::onPollIntervalChanged,
         onDemoModeToggled = viewModel::onDemoModeToggled,
+        onAutoRecordToggled = viewModel::onAutoRecordToggled,
         onToggleAdapterList = viewModel::onToggleAdapterList,
         onNavigateToShiftSettings = onNavigateToShiftSettings,
     )
@@ -87,6 +88,7 @@ private fun SettingsContent(
     onAdapterSelected: (String) -> Unit,
     onPollIntervalChanged: (Long) -> Unit,
     onDemoModeToggled: (Boolean) -> Unit,
+    onAutoRecordToggled: (Boolean) -> Unit,
     onToggleAdapterList: () -> Unit,
     onNavigateToShiftSettings: () -> Unit,
 ) {
@@ -175,6 +177,48 @@ private fun SettingsContent(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = GaugeYellow,
                             checkedTrackColor = GaugeYellow.copy(alpha = 0.3f),
+                        ),
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            // Recording section
+            item {
+                Text(
+                    text = "RECORDING",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AccentBlue,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+                val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(DarkSurface)
+                        .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Auto-record trips",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Start/stop recording when ECU connects/disconnects",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.isAutoRecord,
+                        onCheckedChange = onAutoRecordToggled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = AccentBlue,
+                            checkedTrackColor = AccentBlue.copy(alpha = 0.3f),
                         ),
                     )
                 }
@@ -455,6 +499,7 @@ private fun SettingsPreview() {
             onAdapterSelected = {},
             onPollIntervalChanged = {},
             onDemoModeToggled = {},
+            onAutoRecordToggled = {},
             onToggleAdapterList = {},
             onNavigateToShiftSettings = {},
         )
