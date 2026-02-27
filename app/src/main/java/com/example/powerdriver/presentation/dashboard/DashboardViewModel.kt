@@ -29,6 +29,7 @@ data class DashboardUiState(
     val engineLoad: Int? = null,
     val currentGear: Int? = null,
     val suggestedGear: Int? = null,
+    val lastKnownGear: Int? = null,
     val connectionState: ConnectionState = ConnectionState.Disconnected,
     val ecuResponding: Boolean = false,
     val coolantWarning: Boolean = false,
@@ -143,7 +144,9 @@ class DashboardViewModel @Inject constructor(
             launch {
                 observeSensorData.engineLoad().collect { reading ->
                     _uiState.update {
-                        it.copy(engineLoad = if (reading.isValid) reading.value.toInt() else null)
+                        it.copy(
+                            engineLoad = if (reading.isValid) reading.value.toInt() else null,
+                        ).withGearEstimation()
                     }
                 }
             }
@@ -210,6 +213,7 @@ class DashboardViewModel @Inject constructor(
                 coolantWarning = false,
                 currentGear = null,
                 suggestedGear = null,
+                lastKnownGear = null,
             )
         }
     }
@@ -285,6 +289,10 @@ class DashboardViewModel @Inject constructor(
         private const val MIN_SPEED_FOR_GEAR = 3
         private const val MIN_RPM_FOR_GEAR = 600
 
+        private const val CLUTCH_LOAD_THRESHOLD = 8
+        private const val CLUTCH_RPM_THRESHOLD = 1000
+        private const val CLUTCH_MIN_SPEED = 5
+
         fun detectGear(rpm: Int, speedKmh: Int): Int? {
             if (speedKmh < MIN_SPEED_FOR_GEAR || rpm < MIN_RPM_FOR_GEAR) return null
             val ratio = rpm.toDouble() / speedKmh
@@ -296,27 +304,40 @@ class DashboardViewModel @Inject constructor(
                 else -> 5
             }
         }
+
+        fun isClutchPressed(engineLoad: Int?, speedKmh: Int?, rpm: Int?): Boolean {
+            if (engineLoad == null || speedKmh == null || rpm == null) return false
+            return engineLoad < CLUTCH_LOAD_THRESHOLD &&
+                speedKmh > CLUTCH_MIN_SPEED &&
+                rpm < CLUTCH_RPM_THRESHOLD
+        }
     }
 }
 
 private fun DashboardUiState.withGearEstimation(): DashboardUiState {
-    val spd = speed ?: return copy(currentGear = null, suggestedGear = null)
-    val currentRpm = rpm ?: return copy(currentGear = null, suggestedGear = null)
+    val spd = speed ?: return copy(currentGear = null, suggestedGear = null, lastKnownGear = null)
+    val currentRpm = rpm ?: return copy(currentGear = null, suggestedGear = null, lastKnownGear = null)
 
-    val gear = DashboardViewModel.detectGear(currentRpm, spd)
+    // Clutch pressed: hold last known gear, no shift suggestion
+    if (DashboardViewModel.isClutchPressed(engineLoad, spd, currentRpm)) {
+        return copy(currentGear = lastKnownGear, suggestedGear = null)
+    }
+
+    // Neutral / stopped
+    val detected = DashboardViewModel.detectGear(currentRpm, spd)
         ?: return copy(currentGear = null, suggestedGear = null)
 
     val suggested = when {
         // Upshift: RPM above threshold and not already in top gear
-        currentRpm > upshiftRpm && gear < 5 -> {
-            val nextGear = gear + 1
+        currentRpm > upshiftRpm && detected < 5 -> {
+            val nextGear = detected + 1
             // Predict RPM in next gear; only suggest if we won't lug
             val nextRpm = spd * DashboardViewModel.NOMINAL_RATIO[nextGear - 1]
             if (nextRpm >= DashboardViewModel.LUGGING_RPM) nextGear else null
         }
         // Downshift: RPM below lugging threshold while moving
-        currentRpm < downshiftRpm && gear > 1 && spd > 5 -> gear - 1
+        currentRpm < downshiftRpm && detected > 1 && spd > 5 -> detected - 1
         else -> null
     }
-    return copy(currentGear = gear, suggestedGear = suggested)
+    return copy(currentGear = detected, suggestedGear = suggested, lastKnownGear = detected)
 }

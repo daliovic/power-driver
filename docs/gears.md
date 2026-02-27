@@ -93,12 +93,55 @@ Only suggest if `next_gear_rpm >= 1500` (to avoid lugging).
 
 If RPM < 1500 and speed > 5 km/h, warn about lugging and suggest downshift.
 
+## Clutch Press Detection
+
+When the clutch is pressed, the engine disconnects from the wheels. This causes the gear detection formula to give wrong results because RPM drops while speed stays the same. There's no clutch position sensor on standard OBD2, but you can detect it using **Engine Load** (PID `01 04`).
+
+### How it works
+
+When in gear (clutch released), engine load reflects the actual work the engine is doing (typically 15–40%+ in normal driving). When the clutch is pressed, load drops to idle levels (roughly 0–5%) even though the car is still moving.
+
+### Detection logic
+
+```
+is_clutch_pressed = (Engine_Load < 8) AND (Speed > 5) AND (RPM < 1000)
+```
+
+If `is_clutch_pressed` is true, hold the last known gear or display "–" instead of recalculating.
+
+### Full gear detection with clutch handling
+
+```
+if Speed < 3 OR RPM < 600:
+    gear = "N"
+elif Engine_Load < 8 AND Speed > 5 AND RPM < 1000:
+    gear = last_known_gear   // or display "–"
+else:
+    value = RPM / Speed_kmh
+    if value > 102.5:
+        gear = 1
+    elif value > 60.5:
+        gear = 2
+    elif value > 42.9:
+        gear = 3
+    elif value > 33.4:
+        gear = 4
+    else:
+        gear = 5
+    last_known_gear = gear
+```
+
+### Additional smoothing (optional)
+
+Add a debounce of ~300–500ms before updating the displayed gear. This prevents flickering during the brief moment of a shift where RPM, load, and speed are all changing rapidly.
+
 ## OBD2 PIDs Used
 
 | PID | Hex | Description |
 |---|---|---|
 | Vehicle Speed | `01 0D` | km/h (standard OBD2) |
 | Engine RPM | `01 0C` | RPM (standard OBD2) |
+| Engine Load | `01 04` | % (0–100, standard OBD2) |
 
 ## Notes
 
