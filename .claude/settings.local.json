@@ -3,7 +3,11 @@
     "allow": [
       "WebFetch(domain:github.com)",
       "WebSearch",
-      "WebFetch(domain:raw.githubusercontent.com)"
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(JAVA_HOME=\"C:/Program Files/Android/Android Studio/jbr\" ./gradlew assembleDebug:*)",
+      "Bash(JAVA_HOME=\"C:\\\\Program Files\\\\Microsoft\\\\jdk-17.0.18.8-hotspot\" ./gradlew :app:compileDebugKotlin:*)",
+      "Bash(JAVA_HOME=\"C:\\\\Program Files\\\\Microsoft\\\\jdk-17.0.18.8-hotspot\" ./gradlew :app:dependencies:*)",
+      "Bash(JAVA_HOME=\"C:\\\\Program Files\\\\Microsoft\\\\jdk-17.0.18.8-hotspot\" ./gradlew :app:clean:*)"
     ]
   }
 }

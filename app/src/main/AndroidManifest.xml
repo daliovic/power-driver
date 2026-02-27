@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- Battery optimization exemption for background BT polling -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <application
         android:name=".PowerDriverApp"
         android:allowBackup="true"
@@ -29,7 +32,6 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:keepScreenOn="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.PowerDriver">
             <intent-filter>
