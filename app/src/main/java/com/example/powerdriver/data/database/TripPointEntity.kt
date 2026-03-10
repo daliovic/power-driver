@@ -42,6 +42,7 @@ data class TripPointEntity(
     val fuelRate: Float = 0f,
     val timingAdvance: Float = 0f,
     val moduleVoltage: Float = 0f,
+    val shortTermFuelTrim: Float = 0f,
 ) {
     fun toDomain() = TripPoint(
         id = id,
@@ -67,6 +68,7 @@ data class TripPointEntity(
         fuelRate = fuelRate,
         timingAdvance = timingAdvance,
         moduleVoltage = moduleVoltage,
+        shortTermFuelTrim = shortTermFuelTrim,
     )
 
     companion object {
@@ -94,6 +96,7 @@ data class TripPointEntity(
             fuelRate = point.fuelRate,
             timingAdvance = point.timingAdvance,
             moduleVoltage = point.moduleVoltage,
+            shortTermFuelTrim = point.shortTermFuelTrim,
         )
     }
 }

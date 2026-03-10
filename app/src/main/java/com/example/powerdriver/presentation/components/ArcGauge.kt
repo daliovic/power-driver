@@ -4,7 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.powerdriver.ui.theme.AccentBlue
 import com.example.powerdriver.ui.theme.GaugeGreen
 import com.example.powerdriver.ui.theme.GaugeRed
@@ -54,7 +55,15 @@ fun ArcGauge(
         label = "speed_arc",
     )
 
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        // Scale text relative to gauge width (baseline: 400dp)
+        val scale = (maxWidth / 400.dp).coerceIn(0.5f, 1.5f)
+        val speedFontSize = (57 * scale).sp   // displayLarge baseline
+        val kmhFontSize = (14 * scale).sp     // labelLarge baseline
+        val rpmLabelFontSize = (14 * scale).sp
+        val rpmFontSize = (28 * scale).sp     // headlineMedium baseline
+        val textSpacing = (12 * scale).dp
+
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -136,32 +145,35 @@ fun ArcGauge(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(bottom = 8.dp),
+            modifier = Modifier.padding(bottom = (8 * scale).dp),
         ) {
             // Speed (hero)
             Text(
                 text = speed?.toString() ?: "---",
-                style = MaterialTheme.typography.displayLarge,
+                fontSize = speedFontSize,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
                 color = if (speed != null) MaterialTheme.colorScheme.onSurface else TextDisabled,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = "KM/H",
-                style = MaterialTheme.typography.labelLarge,
+                fontSize = kmhFontSize,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(textSpacing))
             // RPM (secondary)
             Text(
                 text = "RPM",
-                style = MaterialTheme.typography.labelLarge,
+                fontSize = rpmLabelFontSize,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                 color = TextSecondary,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = rpm?.let { "%,d".format(it) } ?: "---",
-                style = MaterialTheme.typography.headlineMedium,
+                fontSize = rpmFontSize,
                 color = if (rpm != null) AccentBlue else TextDisabled,
                 textAlign = TextAlign.Center,
             )

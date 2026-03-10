@@ -1,6 +1,7 @@
 package com.example.powerdriver.data.obd
 
 import android.util.Log
+import com.example.powerdriver.data.bluetooth.BluetoothConnectionManager
 import com.example.powerdriver.di.IoDispatcher
 import com.example.powerdriver.domain.model.SensorReading
 import com.github.eltonvs.obd.command.ObdCommand
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,6 +25,7 @@ private const val TAG = "ObdPidPoller"
 @Singleton
 class ObdPidPoller @Inject constructor(
     private val obdDataSource: ObdDataSource,
+    private val bluetoothConnectionManager: BluetoothConnectionManager,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
 
@@ -57,6 +60,11 @@ class ObdPidPoller @Inject constructor(
                         timestamp = System.currentTimeMillis(),
                     )
                 }
+            } catch (e: IOException) {
+                Log.e(TAG, "PID $pid IO error — connection lost: ${e.message}")
+                obdDataSource.detach()
+                bluetoothConnectionManager.reportConnectionLost(e.message ?: "Connection lost")
+                break
             } catch (e: Exception) {
                 Log.e(TAG, "PID $pid error: ${e.javaClass.simpleName}: ${e.message}")
                 SensorReading(pid = pid, value = Float.NaN, unit = "", timestamp = System.currentTimeMillis())

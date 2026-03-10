@@ -6,19 +6,41 @@ import com.example.powerdriver.data.location.LocationUpdate
 import com.example.powerdriver.di.IoDispatcher
 import com.example.powerdriver.domain.model.ConnectionState
 import com.example.powerdriver.domain.model.RecordingState
-import com.example.powerdriver.domain.model.SensorReading
 import com.example.powerdriver.domain.model.Trip
 import com.example.powerdriver.domain.model.TripPoint
 import com.example.powerdriver.domain.repository.ObdRepository
 import com.example.powerdriver.domain.repository.SettingsRepository
 import com.example.powerdriver.domain.repository.TripRepository
+import com.github.eltonvs.obd.command.ObdCommand
+import com.github.eltonvs.obd.command.control.ModuleVoltageCommand
+import com.github.eltonvs.obd.command.control.TimingAdvanceCommand
+import com.github.eltonvs.obd.command.engine.AbsoluteLoadCommand
+import com.github.eltonvs.obd.command.engine.LoadCommand
+import com.github.eltonvs.obd.command.engine.MassAirFlowCommand
+import com.github.eltonvs.obd.command.engine.RPMCommand
+import com.github.eltonvs.obd.command.engine.SpeedCommand
+import com.github.eltonvs.obd.command.engine.ThrottlePositionCommand
+import com.github.eltonvs.obd.command.fuel.FuelConsumptionRateCommand
+import com.github.eltonvs.obd.command.fuel.FuelLevelCommand
+import com.github.eltonvs.obd.command.fuel.FuelTrimCommand
+import com.github.eltonvs.obd.command.pressure.BarometricPressureCommand
+import com.github.eltonvs.obd.command.pressure.FuelPressureCommand
+import com.github.eltonvs.obd.command.pressure.IntakeManifoldPressureCommand
+import com.github.eltonvs.obd.command.temperature.AirIntakeTemperatureCommand
+import com.github.eltonvs.obd.command.temperature.AmbientAirTemperatureCommand
+import com.github.eltonvs.obd.command.temperature.EngineCoolantTemperatureCommand
+import com.github.eltonvs.obd.command.temperature.OilTemperatureCommand
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,6 +55,11 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+sealed class RecordingEvent {
+    data object AutoRecordStarted : RecordingEvent()
+    data object AutoRecordStopped : RecordingEvent()
+}
+
 @Singleton
 class TripRecordingManager @Inject constructor(
     private val tripRepository: TripRepository,
@@ -46,34 +73,20 @@ class TripRecordingManager @Inject constructor(
     private val _recordingState = MutableStateFlow<RecordingState>(RecordingState.Idle)
     val recordingState: StateFlow<RecordingState> = _recordingState.asStateFlow()
 
+    private val _events = MutableSharedFlow<RecordingEvent>(extraBufferCapacity = 1)
+    val events: SharedFlow<RecordingEvent> = _events.asSharedFlow()
+
     private var recordingJob: Job? = null
+    private var locationJob: Job? = null
     private var timerJob: Job? = null
-    private var sensorJob: Job? = null
     private var recordingStartMs: Long = 0L
     private var lastLocation: LocationUpdate? = null
     private var totalDistanceM: Double = 0.0
     private var maxSpeed: Double = 0.0
     private var speedSum: Double = 0.0
     private var speedCount: Int = 0
-
-    // Latest sensor snapshots — updated by collecting OBD flows
-    @Volatile private var latestRpm: Float = 0f
-    @Volatile private var latestSpeed: Float = 0f
-    @Volatile private var latestEngineLoad: Float = 0f
-    @Volatile private var latestCoolantTemp: Float = 0f
-    @Volatile private var latestThrottlePosition: Float = 0f
-    @Volatile private var latestMassAirFlow: Float = 0f
-    @Volatile private var latestAbsoluteLoad: Float = 0f
-    @Volatile private var latestOilTemp: Float = 0f
-    @Volatile private var latestIntakeAirTemp: Float = 0f
-    @Volatile private var latestAmbientAirTemp: Float = 0f
-    @Volatile private var latestIntakeManifoldPressure: Float = 0f
-    @Volatile private var latestBarometricPressure: Float = 0f
-    @Volatile private var latestFuelPressure: Float = 0f
-    @Volatile private var latestFuelLevel: Float = 0f
-    @Volatile private var latestFuelRate: Float = 0f
-    @Volatile private var latestTimingAdvance: Float = 0f
-    @Volatile private var latestModuleVoltage: Float = 0f
+    @Volatile private var latestLocationUpdate: LocationUpdate? = null
+    private val skippedPids = mutableSetOf<String>()
 
     init {
         observeAutoRecord()
@@ -91,8 +104,6 @@ class TripRecordingManager @Inject constructor(
                     when {
                         connState is ConnectionState.Connected &&
                             _recordingState.value is RecordingState.Idle -> {
-                            // Wait for ECU to actually respond before recording.
-                            // Collect RPM flow and start only after a valid reading.
                             waitForEcuThenRecord()
                         }
                         connState !is ConnectionState.Connected &&
@@ -100,6 +111,7 @@ class TripRecordingManager @Inject constructor(
                             connState !is ConnectionState.Initializing &&
                             _recordingState.value is RecordingState.Recording -> {
                             stopRecording()
+                            _events.tryEmit(RecordingEvent.AutoRecordStopped)
                         }
                     }
                 }
@@ -113,12 +125,17 @@ class TripRecordingManager @Inject constructor(
         ecuWaitJob = scope.launch {
             try {
                 // Block until the RPM flow emits a valid (non-NaN) reading
-                obdRepository.observeRpm().first { it.isValid }
+                try {
+                    obdRepository.observeRpm().first { it.isValid }
+                } catch (_: NoSuchElementException) {
+                    return@launch
+                }
                 // ECU confirmed responding — start if still idle and still connected
                 if (_recordingState.value is RecordingState.Idle &&
                     obdRepository.connectionState.value is ConnectionState.Connected
                 ) {
                     startRecording(isDemoMode = false)
+                    _events.tryEmit(RecordingEvent.AutoRecordStarted)
                 }
             } catch (_: kotlinx.coroutines.CancellationException) {
                 // Connection dropped before ECU responded — ignore
@@ -147,7 +164,7 @@ class TripRecordingManager @Inject constructor(
             if (isDemoMode) {
                 startDemoRecording(tripId)
             } else {
-                startSensorCollection()
+                startLocationCollection()
                 startRealRecording(tripId)
             }
         }
@@ -155,101 +172,12 @@ class TripRecordingManager @Inject constructor(
 
     private fun resetTrackingState() {
         lastLocation = null
+        latestLocationUpdate = null
         totalDistanceM = 0.0
         maxSpeed = 0.0
         speedSum = 0.0
         speedCount = 0
-        latestRpm = 0f
-        latestSpeed = 0f
-        latestEngineLoad = 0f
-        latestCoolantTemp = 0f
-        latestThrottlePosition = 0f
-        latestMassAirFlow = 0f
-        latestAbsoluteLoad = 0f
-        latestOilTemp = 0f
-        latestIntakeAirTemp = 0f
-        latestAmbientAirTemp = 0f
-        latestIntakeManifoldPressure = 0f
-        latestBarometricPressure = 0f
-        latestFuelPressure = 0f
-        latestFuelLevel = 0f
-        latestFuelRate = 0f
-        latestTimingAdvance = 0f
-        latestModuleVoltage = 0f
-    }
-
-    private fun startSensorCollection() {
-        sensorJob = scope.launch {
-            launch { obdRepository.observeRpm().collect { latestRpm = it.value } }
-            launch { obdRepository.observeSpeed().collect { latestSpeed = it.value } }
-            launch { obdRepository.observeEngineLoad().collect { latestEngineLoad = it.value } }
-            launch { obdRepository.observeCoolantTemp().collect { latestCoolantTemp = it.value } }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.engine.ThrottlePositionCommand(), "11", 500L,
-                ).collect { latestThrottlePosition = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.engine.MassAirFlowCommand(), "10", 500L,
-                ).collect { latestMassAirFlow = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.engine.AbsoluteLoadCommand(), "43", 500L,
-                ).collect { latestAbsoluteLoad = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.temperature.OilTemperatureCommand(), "5C", 2000L,
-                ).collect { latestOilTemp = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.temperature.AirIntakeTemperatureCommand(), "0F", 2000L,
-                ).collect { latestIntakeAirTemp = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.temperature.AmbientAirTemperatureCommand(), "46", 2000L,
-                ).collect { latestAmbientAirTemp = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.pressure.IntakeManifoldPressureCommand(), "0B", 500L,
-                ).collect { latestIntakeManifoldPressure = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.pressure.BarometricPressureCommand(), "33", 5000L,
-                ).collect { latestBarometricPressure = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.pressure.FuelPressureCommand(), "0A", 2000L,
-                ).collect { latestFuelPressure = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.fuel.FuelLevelCommand(), "2F", 5000L,
-                ).collect { latestFuelLevel = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.fuel.FuelConsumptionRateCommand(), "5E", 1000L,
-                ).collect { latestFuelRate = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.control.TimingAdvanceCommand(), "0E", 1000L,
-                ).collect { latestTimingAdvance = it.value }
-            }
-            launch {
-                obdRepository.observeSensor(
-                    com.github.eltonvs.obd.command.control.ModuleVoltageCommand(), "42", 5000L,
-                ).collect { latestModuleVoltage = it.value }
-            }
-        }
+        skippedPids.clear()
     }
 
     private fun startTimer(tripId: Long) {
@@ -267,64 +195,114 @@ class TripRecordingManager @Inject constructor(
         }
     }
 
+    private fun startLocationCollection() {
+        locationJob = scope.launch {
+            try {
+                locationDataSource.observeLocation(intervalMs = 1000L).collect { loc ->
+                    latestLocationUpdate = loc
+                }
+            } catch (e: SecurityException) {
+                Log.e("TripRecording", "Location permission not granted", e)
+            }
+        }
+    }
+
+    private suspend fun readSensor(command: ObdCommand, pid: String): Float {
+        if (pid in skippedPids) return 0f
+        val v = obdRepository.readSensorOnce(command, pid).value
+        if (v.isNaN()) {
+            skippedPids.add(pid)
+            return 0f
+        }
+        return v
+    }
+
     private fun startRealRecording(tripId: Long) {
         recordingJob = scope.launch {
             try {
-            locationDataSource.observeLocation(intervalMs = 1000L).collect { loc ->
-                val speedKmh = loc.speedMps * 3.6f
-
-                lastLocation?.let { prev ->
-                    totalDistanceM += haversineM(
-                        prev.latitude, prev.longitude,
-                        loc.latitude, loc.longitude,
+                while (true) {
+                    // Read all sensors sequentially — shares OBD bus with dashboard pollers
+                    val rpm = readSensor(RPMCommand(), "0C")
+                    val speed = readSensor(SpeedCommand(), "0D")
+                    val engineLoad = readSensor(LoadCommand(), "04")
+                    val coolantTemp = readSensor(EngineCoolantTemperatureCommand(), "05")
+                    val throttlePosition = readSensor(ThrottlePositionCommand(), "11")
+                    val massAirFlow = readSensor(MassAirFlowCommand(), "10")
+                    val absoluteLoad = readSensor(AbsoluteLoadCommand(), "43")
+                    val oilTemp = readSensor(OilTemperatureCommand(), "5C")
+                    val intakeAirTemp = readSensor(AirIntakeTemperatureCommand(), "0F")
+                    val ambientAirTemp = readSensor(AmbientAirTemperatureCommand(), "46")
+                    val intakeManifoldPressure = readSensor(IntakeManifoldPressureCommand(), "0B")
+                    val barometricPressure = readSensor(BarometricPressureCommand(), "33")
+                    val fuelPressure = readSensor(FuelPressureCommand(), "0A")
+                    val fuelLevel = readSensor(FuelLevelCommand(), "2F")
+                    val fuelRate = readSensor(FuelConsumptionRateCommand(), "5E")
+                    val timingAdvance = readSensor(TimingAdvanceCommand(), "0E")
+                    val moduleVoltage = readSensor(ModuleVoltageCommand(), "42")
+                    val shortTermFuelTrim = readSensor(
+                        FuelTrimCommand(FuelTrimCommand.FuelTrimBank.SHORT_TERM_BANK_1), "06",
                     )
+
+                    val loc = latestLocationUpdate
+                    val speedKmh = loc?.let { it.speedMps * 3.6f } ?: 0f
+
+                    if (loc != null) {
+                        lastLocation?.let { prev ->
+                            totalDistanceM += haversineM(
+                                prev.latitude, prev.longitude,
+                                loc.latitude, loc.longitude,
+                            )
+                        }
+                        lastLocation = loc
+                    }
+
+                    maxSpeed = max(maxSpeed, speedKmh.toDouble())
+                    speedSum += speedKmh
+                    speedCount++
+
+                    val point = TripPoint(
+                        tripId = tripId,
+                        timestampMs = System.currentTimeMillis(),
+                        latitude = loc?.latitude ?: 0.0,
+                        longitude = loc?.longitude ?: 0.0,
+                        altitudeM = loc?.altitudeM ?: 0.0,
+                        speedKmh = speedKmh,
+                        rpm = rpm.toInt(),
+                        engineLoad = engineLoad.toInt(),
+                        coolantTemp = coolantTemp,
+                        throttlePosition = throttlePosition,
+                        massAirFlow = massAirFlow,
+                        absoluteLoad = absoluteLoad,
+                        oilTemp = oilTemp,
+                        intakeAirTemp = intakeAirTemp,
+                        ambientAirTemp = ambientAirTemp,
+                        intakeManifoldPressure = intakeManifoldPressure,
+                        barometricPressure = barometricPressure,
+                        fuelPressure = fuelPressure,
+                        fuelLevel = fuelLevel,
+                        fuelRate = fuelRate,
+                        timingAdvance = timingAdvance,
+                        moduleVoltage = moduleVoltage,
+                        shortTermFuelTrim = shortTermFuelTrim,
+                    )
+                    tripRepository.addTripPoint(point)
+
+                    _recordingState.update { current ->
+                        if (current is RecordingState.Recording) {
+                            current.copy(
+                                distanceKm = totalDistanceM / 1000.0,
+                                currentSpeedKmh = speedKmh,
+                                avgSpeedKmh = if (speedCount > 0) speedSum / speedCount else 0.0,
+                                maxSpeedKmh = maxSpeed,
+                                pointCount = current.pointCount + 1,
+                            )
+                        } else current
+                    }
+
+                    delay(500L)
                 }
-                lastLocation = loc
-
-                maxSpeed = max(maxSpeed, speedKmh.toDouble())
-                speedSum += speedKmh
-                speedCount++
-
-                val point = TripPoint(
-                    tripId = tripId,
-                    timestampMs = loc.timestampMs,
-                    latitude = loc.latitude,
-                    longitude = loc.longitude,
-                    altitudeM = loc.altitudeM,
-                    speedKmh = speedKmh,
-                    rpm = latestRpm.toInt(),
-                    engineLoad = latestEngineLoad.toInt(),
-                    coolantTemp = latestCoolantTemp,
-                    throttlePosition = latestThrottlePosition,
-                    massAirFlow = latestMassAirFlow,
-                    absoluteLoad = latestAbsoluteLoad,
-                    oilTemp = latestOilTemp,
-                    intakeAirTemp = latestIntakeAirTemp,
-                    ambientAirTemp = latestAmbientAirTemp,
-                    intakeManifoldPressure = latestIntakeManifoldPressure,
-                    barometricPressure = latestBarometricPressure,
-                    fuelPressure = latestFuelPressure,
-                    fuelLevel = latestFuelLevel,
-                    fuelRate = latestFuelRate,
-                    timingAdvance = latestTimingAdvance,
-                    moduleVoltage = latestModuleVoltage,
-                )
-                tripRepository.addTripPoint(point)
-
-                _recordingState.update { current ->
-                    if (current is RecordingState.Recording) {
-                        current.copy(
-                            distanceKm = totalDistanceM / 1000.0,
-                            currentSpeedKmh = speedKmh,
-                            avgSpeedKmh = if (speedCount > 0) speedSum / speedCount else 0.0,
-                            maxSpeedKmh = maxSpeed,
-                            pointCount = current.pointCount + 1,
-                        )
-                    } else current
-                }
-            }
-            } catch (e: SecurityException) {
-                Log.e("TripRecording", "Location permission not granted", e)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("TripRecording", "Real recording failed", e)
             }
@@ -421,8 +399,8 @@ class TripRecordingManager @Inject constructor(
         recordingJob = null
         timerJob?.cancel()
         timerJob = null
-        sensorJob?.cancel()
-        sensorJob = null
+        locationJob?.cancel()
+        locationJob = null
 
         val current = _recordingState.value
         if (current !is RecordingState.Recording) return

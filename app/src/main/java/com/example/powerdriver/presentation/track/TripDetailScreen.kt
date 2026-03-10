@@ -55,12 +55,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.powerdriver.domain.model.Trip
 import com.example.powerdriver.domain.model.TripPoint
 import com.example.powerdriver.ui.theme.AccentBlue
+import com.example.powerdriver.ui.theme.AccentBlueDim
 import com.example.powerdriver.ui.theme.CardBorder
 import com.example.powerdriver.ui.theme.DarkBackground
 import com.example.powerdriver.ui.theme.DarkSurface
 import com.example.powerdriver.ui.theme.DarkSurfaceVariant
+import com.example.powerdriver.ui.theme.GaugeGreen
 import com.example.powerdriver.ui.theme.GaugeRed
 import com.example.powerdriver.ui.theme.GaugeTrack
+import com.example.powerdriver.ui.theme.GaugeYellow
 import com.example.powerdriver.ui.theme.PowerDriverDimens
 import com.example.powerdriver.ui.theme.PowerDriverTheme
 import com.example.powerdriver.ui.theme.TextSecondary
@@ -162,6 +165,22 @@ private fun TripDetailContent(
                         points = uiState.points,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
+                }
+
+                // Sensor charts
+                val sensorCharts = buildSensorChartData(uiState.points)
+                sensorCharts.forEach { chart ->
+                    item {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        SensorChart(
+                            title = chart.title,
+                            unit = chart.unit,
+                            values = chart.values,
+                            timestamps = chart.timestamps,
+                            lineColor = chart.color,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
                 }
             }
 
@@ -454,6 +473,184 @@ private fun SpeedChart(
                 color = TextSecondary,
             )
         }
+    }
+}
+
+private data class SensorChartData(
+    val title: String,
+    val unit: String,
+    val values: List<Float>,
+    val timestamps: List<Long>,
+    val color: Color,
+)
+
+private fun buildSensorChartData(points: List<TripPoint>): List<SensorChartData> {
+    val timestamps = points.map { it.timestampMs }
+
+    data class Def(
+        val title: String,
+        val unit: String,
+        val color: Color,
+        val extract: (TripPoint) -> Float,
+    )
+
+    // Sensors confirmed available on the C1 (from PRD), plus others that auto-hide if no data
+    val defs = listOf(
+        Def("RPM", "rpm", AccentBlue) { it.rpm.toFloat() },
+        Def("ENGINE LOAD", "%", GaugeYellow) { it.engineLoad.toFloat() },
+        Def("COOLANT TEMP", "°C", GaugeRed) { it.coolantTemp },
+        Def("THROTTLE POSITION", "%", GaugeGreen) { it.throttlePosition },
+        Def("INTAKE MANIFOLD PRESSURE", "kPa", AccentBlueDim) { it.intakeManifoldPressure },
+        Def("INTAKE AIR TEMP", "°C", GaugeYellow.copy(alpha = 0.8f)) { it.intakeAirTemp },
+        Def("SHORT TERM FUEL TRIM", "%", GaugeGreen.copy(alpha = 0.8f)) { it.shortTermFuelTrim },
+        Def("MODULE VOLTAGE", "V", AccentBlue) { it.moduleVoltage },
+        // Sensors that may not be available on all vehicles — shown only if data exists
+        Def("MASS AIR FLOW", "g/s", AccentBlue.copy(alpha = 0.7f)) { it.massAirFlow },
+        Def("OIL TEMP", "°C", GaugeRed.copy(alpha = 0.8f)) { it.oilTemp },
+        Def("FUEL LEVEL", "%", GaugeGreen) { it.fuelLevel },
+        Def("FUEL RATE", "L/h", GaugeYellow) { it.fuelRate },
+        Def("TIMING ADVANCE", "°", TextSecondary) { it.timingAdvance },
+    )
+
+    return defs.mapNotNull { def ->
+        val values = points.map { def.extract(it) }
+        // Only include if there's actual non-zero data
+        if (values.any { it != 0f && !it.isNaN() }) {
+            SensorChartData(def.title, def.unit, values, timestamps, def.color)
+        } else null
+    }
+}
+
+@Composable
+private fun SensorChart(
+    title: String,
+    unit: String,
+    values: List<Float>,
+    timestamps: List<Long>,
+    lineColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
+    val fillColor = lineColor.copy(alpha = 0.15f)
+    val gridColor = GaugeTrack
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(DarkSurface)
+            .border(PowerDriverDimens.cardBorderWidth, CardBorder, shape)
+            .padding(16.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = TextSecondary,
+            letterSpacing = 1.5.sp,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp),
+        ) {
+            if (values.size < 2) return@Canvas
+
+            val maxDrawPoints = 200
+            val sampled = if (values.size > maxDrawPoints) {
+                val step = values.size.toFloat() / maxDrawPoints
+                List(maxDrawPoints) { i -> i to (i * step).toInt().coerceAtMost(values.lastIndex) }
+            } else {
+                values.indices.map { it to it }
+            }
+
+            val sampledValues = sampled.map { (_, idx) -> values[idx] }
+            val sampledTimestamps = sampled.map { (_, idx) -> timestamps[idx] }
+            val cleanValues = sampledValues.map { if (it.isNaN()) 0f else it }
+
+            val maxVal = cleanValues.max().coerceAtLeast(1f)
+            val minVal = cleanValues.min().coerceAtMost(0f).let { if (it == maxVal) it - 1f else it }
+            val range = maxVal - minVal
+
+            val minTime = sampledTimestamps.first().toFloat()
+            val timeRange = (sampledTimestamps.last() - sampledTimestamps.first()).toFloat().coerceAtLeast(1f)
+            val padding = 4.dp.toPx()
+            val chartW = size.width - padding * 2
+            val chartH = size.height - padding * 2
+
+            for (i in 0..4) {
+                val y = padding + chartH * (1f - i / 4f)
+                drawLine(
+                    color = gridColor,
+                    start = Offset(padding, y),
+                    end = Offset(size.width - padding, y),
+                    strokeWidth = 1f,
+                )
+            }
+
+            val path = Path()
+            val fillPath = Path()
+            cleanValues.forEachIndexed { idx, v ->
+                val x = padding + chartW * ((sampledTimestamps[idx] - minTime) / timeRange)
+                val y = padding + chartH * (1f - (v - minVal) / range)
+                if (idx == 0) {
+                    path.moveTo(x, y)
+                    fillPath.moveTo(x, padding + chartH)
+                    fillPath.lineTo(x, y)
+                } else {
+                    path.lineTo(x, y)
+                    fillPath.lineTo(x, y)
+                }
+            }
+
+            val lastX = padding + chartW * ((sampledTimestamps.last() - minTime) / timeRange)
+            fillPath.lineTo(lastX, padding + chartH)
+            fillPath.close()
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(fillColor, Color.Transparent),
+                    startY = padding,
+                    endY = padding + chartH,
+                ),
+            )
+
+            drawPath(
+                path = path,
+                color = lineColor,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+
+        // Min/Max labels
+        val cleanAll = values.map { if (it.isNaN()) 0f else it }
+        val minDisplay = cleanAll.min()
+        val maxDisplay = cleanAll.max()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = formatSensorValue(minDisplay, unit),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+            )
+            Text(
+                text = formatSensorValue(maxDisplay, unit),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+            )
+        }
+    }
+}
+
+private fun formatSensorValue(value: Float, unit: String): String {
+    return if (value == value.toInt().toFloat()) {
+        "${value.toInt()} $unit"
+    } else {
+        "${"%.1f".format(value)} $unit"
     }
 }
 

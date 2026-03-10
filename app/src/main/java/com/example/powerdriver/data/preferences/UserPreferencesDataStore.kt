@@ -29,6 +29,7 @@ class UserPreferencesDataStore @Inject constructor(
         val ALERT_VOLUME = floatPreferencesKey("alert_volume")
         val ACTIVE_PROFILE_ID = longPreferencesKey("active_profile_id")
         val AUTO_RECORD = booleanPreferencesKey("auto_record")
+        val GAUGE_SPLIT = floatPreferencesKey("gauge_split")
     }
 
     val lastAdapterAddress: Flow<String?> = dataStore.data.map { prefs ->
@@ -123,5 +124,13 @@ class UserPreferencesDataStore @Inject constructor(
 
     suspend fun saveAutoRecord(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[AUTO_RECORD] = enabled }
+    }
+
+    val gaugeSplit: Flow<Float> = dataStore.data.map { prefs ->
+        prefs[GAUGE_SPLIT] ?: 0.65f
+    }
+
+    suspend fun saveGaugeSplit(ratio: Float) {
+        dataStore.edit { prefs -> prefs[GAUGE_SPLIT] = ratio }
     }
 }

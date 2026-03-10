@@ -59,6 +59,7 @@ object AppModule {
             .addMigrations(
                 PowerDriverDatabase.MIGRATION_1_2,
                 PowerDriverDatabase.MIGRATION_2_3,
+                PowerDriverDatabase.MIGRATION_3_4,
             )
             .build()
     }

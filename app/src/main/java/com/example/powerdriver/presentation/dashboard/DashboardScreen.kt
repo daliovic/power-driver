@@ -4,6 +4,11 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +27,9 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -33,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.powerdriver.domain.model.ConnectionState
 import com.example.powerdriver.domain.model.DrivingMode
+import com.example.powerdriver.presentation.components.ConnectionStatusCard
 import com.example.powerdriver.presentation.components.ConnectionStatusIndicator
 import com.example.powerdriver.presentation.components.DrivingModeChip
 import com.example.powerdriver.presentation.components.GaugeGrid
@@ -41,6 +50,7 @@ import com.example.powerdriver.ui.theme.DarkBackground
 import com.example.powerdriver.ui.theme.PowerDriverDimens
 import com.example.powerdriver.ui.theme.PowerDriverTheme
 import com.example.powerdriver.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
 
 @Composable
 fun DashboardScreen(
@@ -75,6 +85,13 @@ fun DashboardScreen(
         }
     }
 
+    // Show toast for recording events (auto-record start/stop)
+    LaunchedEffect(Unit) {
+        viewModel.toastEvents.collect { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     DashboardContent(
         uiState = uiState,
         onStatusClick = {
@@ -87,6 +104,7 @@ fun DashboardScreen(
         },
         onSettingsClick = onNavigateToSettings,
         onCycleDrivingMode = viewModel::onCycleDrivingMode,
+        onGaugeSplitChange = viewModel::onGaugeSplitChange,
     )
 }
 
@@ -96,6 +114,7 @@ private fun DashboardContent(
     onStatusClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onCycleDrivingMode: () -> Unit = {},
+    onGaugeSplitChange: (Float) -> Unit = {},
 ) {
     Box(
         modifier = Modifier
@@ -150,6 +169,35 @@ private fun DashboardContent(
                 }
             }
 
+            // Connection status card (auto-hides once fully connected)
+            val fullyConnected = uiState.connectionState is ConnectionState.Connected
+                && uiState.ecuResponding
+            var cardDismissed by remember { mutableStateOf(false) }
+
+            LaunchedEffect(fullyConnected) {
+                if (fullyConnected) {
+                    delay(3000)
+                    cardDismissed = true
+                } else {
+                    cardDismissed = false
+                }
+            }
+
+            AnimatedVisibility(
+                visible = !uiState.isDemoMode && !cardDismissed,
+                enter = slideInVertically { -it } + fadeIn(),
+                exit = slideOutVertically { -it } + fadeOut(),
+            ) {
+                ConnectionStatusCard(
+                    connectionState = uiState.connectionState,
+                    ecuResponding = uiState.ecuResponding,
+                    onRetryClick = onStatusClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+
             // Gauges
             GaugeGrid(
                 rpm = uiState.rpm,
@@ -159,6 +207,8 @@ private fun DashboardContent(
                 engineLoad = uiState.engineLoad,
                 currentGear = uiState.currentGear,
                 suggestedGear = uiState.suggestedGear,
+                gaugeSplit = uiState.gaugeSplit,
+                onGaugeSplitChange = onGaugeSplitChange,
                 modifier = Modifier.fillMaxSize(),
             )
         }

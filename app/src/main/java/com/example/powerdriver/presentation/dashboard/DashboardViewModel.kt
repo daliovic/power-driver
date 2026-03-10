@@ -6,14 +6,19 @@ import com.example.powerdriver.domain.model.ConnectionState
 import com.example.powerdriver.domain.model.DrivingMode
 import com.example.powerdriver.domain.usecase.ConnectToAdapterUseCase
 import com.example.powerdriver.domain.usecase.ObserveSensorDataUseCase
+import com.example.powerdriver.data.trip.RecordingEvent
+import com.example.powerdriver.data.trip.TripRecordingManager
 import com.example.powerdriver.domain.repository.ObdRepository
 import com.example.powerdriver.domain.repository.ProfileRepository
 import com.example.powerdriver.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -37,6 +42,7 @@ data class DashboardUiState(
     val drivingMode: DrivingMode = DrivingMode.Normal,
     val upshiftRpm: Int = 3200,
     val downshiftRpm: Int = 1500,
+    val gaugeSplit: Float = 0.65f,
 )
 
 @HiltViewModel
@@ -46,10 +52,14 @@ class DashboardViewModel @Inject constructor(
     private val obdRepository: ObdRepository,
     private val settingsRepository: SettingsRepository,
     private val profileRepository: ProfileRepository,
+    private val tripRecordingManager: TripRecordingManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DashboardUiState())
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
+
+    private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
 
     private var realDataJob: Job? = null
     private var demoJob: Job? = null
@@ -58,6 +68,21 @@ class DashboardViewModel @Inject constructor(
         observeDemoMode()
         observeDrivingMode()
         observeActiveProfile()
+        observeGaugeSplit()
+        observeRecordingEvents()
+    }
+
+    private fun observeRecordingEvents() {
+        viewModelScope.launch {
+            tripRecordingManager.events.collect { event ->
+                when (event) {
+                    is RecordingEvent.AutoRecordStarted ->
+                        _toastEvents.tryEmit("Auto-recording started")
+                    is RecordingEvent.AutoRecordStopped ->
+                        _toastEvents.tryEmit("Auto-recording stopped")
+                }
+            }
+        }
     }
 
     private fun observeDemoMode() {
@@ -80,6 +105,14 @@ class DashboardViewModel @Inject constructor(
             settingsRepository.drivingMode.collect { modeLabel ->
                 val mode = DrivingMode.entries.find { it.label == modeLabel } ?: DrivingMode.Normal
                 _uiState.update { it.copy(drivingMode = mode) }
+            }
+        }
+    }
+
+    private fun observeGaugeSplit() {
+        viewModelScope.launch {
+            settingsRepository.gaugeSplit.collect { ratio ->
+                _uiState.update { it.copy(gaugeSplit = ratio) }
             }
         }
     }
@@ -248,6 +281,12 @@ class DashboardViewModel @Inject constructor(
 
     fun onConnectClick(macAddress: String) {
         viewModelScope.launch { connectToAdapter(macAddress) }
+    }
+
+    fun onGaugeSplitChange(ratio: Float) {
+        val clamped = ratio.coerceIn(0.4f, 1.0f)
+        _uiState.update { it.copy(gaugeSplit = clamped) }
+        viewModelScope.launch { settingsRepository.saveGaugeSplit(clamped) }
     }
 
     fun onDisconnectClick() {

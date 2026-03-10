@@ -14,6 +14,7 @@ interface SettingsRepository {
     val alertVolume: Flow<Float>
     val activeProfileId: Flow<Long>
     val autoRecord: Flow<Boolean>
+    val gaugeSplit: Flow<Float>
     suspend fun saveLastAdapter(macAddress: String)
     suspend fun savePollInterval(intervalMs: Long)
     suspend fun saveDemoMode(enabled: Boolean)
@@ -25,4 +26,5 @@ interface SettingsRepository {
     suspend fun saveAlertVolume(volume: Float)
     suspend fun saveActiveProfileId(id: Long)
     suspend fun saveAutoRecord(enabled: Boolean)
+    suspend fun saveGaugeSplit(ratio: Float)
 }

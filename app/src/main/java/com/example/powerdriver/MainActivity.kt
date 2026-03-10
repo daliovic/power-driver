@@ -20,12 +20,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.example.powerdriver.data.trip.TripRecordingManager
 import com.example.powerdriver.presentation.navigation.PowerDriverNavGraph
 import com.example.powerdriver.ui.theme.PowerDriverTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    // Eagerly initialize so auto-record works without visiting the Track screen
+    @Inject lateinit var tripRecordingManager: TripRecordingManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

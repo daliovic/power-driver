@@ -45,6 +45,24 @@ class ObdRepositoryImpl @Inject constructor(
         intervalMs: Long,
     ): Flow<SensorReading> = obdPidPoller.poll(command, pid, intervalMs)
 
+    override suspend fun readSensorOnce(command: ObdCommand, pid: String): SensorReading {
+        return try {
+            if (!obdDataSource.isReady) {
+                SensorReading(pid = pid, value = Float.NaN, unit = "", timestamp = System.currentTimeMillis())
+            } else {
+                val response = obdDataSource.runCommand(command)
+                SensorReading(
+                    pid = pid,
+                    value = response.value.toFloatOrNull() ?: Float.NaN,
+                    unit = response.unit,
+                    timestamp = System.currentTimeMillis(),
+                )
+            }
+        } catch (_: Exception) {
+            SensorReading(pid = pid, value = Float.NaN, unit = "", timestamp = System.currentTimeMillis())
+        }
+    }
+
     override suspend fun connect(macAddress: String): Result<Unit> {
         val result = bluetoothConnectionManager.connect(macAddress)
         if (result.isSuccess) {

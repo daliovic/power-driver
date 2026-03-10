@@ -59,6 +59,12 @@ class BluetoothConnectionManager @Inject constructor(
         _connectionState.value = ConnectionState.Disconnected
     }
 
+    fun reportConnectionLost(reason: String) {
+        socket?.runCatching { close() }
+        socket = null
+        _connectionState.value = ConnectionState.Error(reason)
+    }
+
     fun enableAutoReconnect(scope: CoroutineScope) {
         reconnectJob?.cancel()
         reconnectJob = scope.launch {

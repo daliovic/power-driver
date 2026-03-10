@@ -24,4 +24,5 @@ data class TripPoint(
     val fuelRate: Float = 0f,
     val timingAdvance: Float = 0f,
     val moduleVoltage: Float = 0f,
+    val shortTermFuelTrim: Float = 0f,
 )

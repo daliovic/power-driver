@@ -25,6 +25,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override val alertVolume: Flow<Float> = preferencesDataStore.alertVolume
     override val activeProfileId: Flow<Long> = preferencesDataStore.activeProfileId
     override val autoRecord: Flow<Boolean> = preferencesDataStore.autoRecord
+    override val gaugeSplit: Flow<Float> = preferencesDataStore.gaugeSplit
 
     override suspend fun saveLastAdapter(macAddress: String) {
         preferencesDataStore.saveLastAdapter(macAddress)
@@ -68,5 +69,9 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun saveAutoRecord(enabled: Boolean) {
         preferencesDataStore.saveAutoRecord(enabled)
+    }
+
+    override suspend fun saveGaugeSplit(ratio: Float) {
+        preferencesDataStore.saveGaugeSplit(ratio)
     }
 }

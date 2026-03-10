@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [TripEntity::class, TripPointEntity::class, CarProfileEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class PowerDriverDatabase : RoomDatabase() {
@@ -51,6 +51,12 @@ abstract class PowerDriverDatabase : RoomDatabase() {
                 for ((name, type) in columns) {
                     db.execSQL("ALTER TABLE trip_points ADD COLUMN $name $type")
                 }
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE trip_points ADD COLUMN shortTermFuelTrim REAL NOT NULL DEFAULT 0")
             }
         }
     }

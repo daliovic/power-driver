@@ -37,9 +37,19 @@ fun ShiftAdvisorCard(
     currentGear: Int?,
     suggestedGear: Int?,
     modifier: Modifier = Modifier,
+    scale: Float = 1f,
 ) {
     val shape = RoundedCornerShape(PowerDriverDimens.widgetCornerRadius)
     val hasRecommendation = currentGear != null && suggestedGear != null
+
+    // Scale font sizes based on scale factor
+    val gearFontSize = (36 * scale).sp      // displaySmall baseline ~36sp
+    val arrowFontSize = (28 * scale).sp     // headlineMedium baseline ~28sp
+    val okFontSize = (28 * scale).sp
+    val okSubFontSize = (22 * scale).sp     // titleMedium baseline ~22sp
+    val noDataFontSize = (28 * scale).sp
+    val iconSize = (48 * scale).dp
+    val iconFontSize = (22 * scale).sp
 
     Surface(
         modifier = modifier
@@ -66,21 +76,22 @@ fun ShiftAdvisorCard(
                 if (hasRecommendation) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy((8 * scale).dp),
                     ) {
                         Text(
                             text = "$currentGear",
-                            style = MaterialTheme.typography.displaySmall,
+                            fontSize = gearFontSize,
+                            fontWeight = FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "→",
-                            style = MaterialTheme.typography.headlineMedium,
+                            text = "\u2192",
+                            fontSize = arrowFontSize,
                             color = GaugeGreen,
                         )
                         Text(
                             text = "$suggestedGear",
-                            style = MaterialTheme.typography.displaySmall,
+                            fontSize = gearFontSize,
                             color = GaugeGreen,
                             fontWeight = FontWeight.Bold,
                         )
@@ -89,20 +100,20 @@ fun ShiftAdvisorCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "Gear $currentGear",
-                            style = MaterialTheme.typography.headlineMedium,
+                            fontSize = okFontSize,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "· OK",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = "\u00b7 OK",
+                            fontSize = okSubFontSize,
                             color = TextSecondary,
                         )
                     }
                 } else {
                     Text(
                         text = "---",
-                        style = MaterialTheme.typography.headlineMedium,
+                        fontSize = noDataFontSize,
                         color = TextDisabled,
                     )
                 }
@@ -111,7 +122,7 @@ fun ShiftAdvisorCard(
             // Gear icon circle
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(iconSize)
                     .clip(CircleShape)
                     .background(
                         if (hasRecommendation) GaugeGreen.copy(alpha = 0.15f)
@@ -120,8 +131,8 @@ fun ShiftAdvisorCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "⚙",
-                    fontSize = 22.sp,
+                    text = "\u2699",
+                    fontSize = iconFontSize,
                 )
             }
         }
@@ -135,6 +146,21 @@ private fun ShiftAdvisorUpshiftPreview() {
         ShiftAdvisorCard(
             currentGear = 3,
             suggestedGear = 4,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF101C22)
+@Composable
+private fun ShiftAdvisorScaledPreview() {
+    PowerDriverTheme {
+        ShiftAdvisorCard(
+            currentGear = 3,
+            suggestedGear = 4,
+            scale = 1.6f,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
